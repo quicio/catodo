@@ -197,7 +197,7 @@ if [ "$REUSE" = "1" ] && [ "$FORCE_NEW" != "1" ]; then
     if [ -n "$ST_BACKEND_PID" ] &&
         kill -0 "$ST_BACKEND_PID" 2>/dev/null &&
         catodo_healthy "$ST_BACKEND_PORT" &&
-        ! backend_stale "$ST_BACKEND_PID" "$ROOT_DIR/rust/crates/catodo-server/src/main.rs" &&
+        ! backend_stale "$ST_BACKEND_PID" "$ROOT_DIR/rust" &&
         { [ -z "$EXPLICIT_BACKEND_PORT" ] || [ "$EXPLICIT_BACKEND_PORT" = "$ST_BACKEND_PORT" ]; }; then
         REUSE_BACKEND=1
         BACKEND_PORT="$ST_BACKEND_PORT"

@@ -25,7 +25,7 @@ start() {
     local pid
     pid=$(current_pid "$PORT")
     if [ -n "$pid" ] && curl -sf -m 2 "http://127.0.0.1:$PORT/api/health" >/dev/null; then
-        if backend_stale "$pid" "$ROOT_DIR/rust/crates/catodo-server/src/main.rs"; then
+        if backend_stale "$pid" "$ROOT_DIR/rust"; then
             echo "Backend viejo (PID $pid). Reiniciando..."
             kill "$pid" 2>/dev/null || true
             sleep 2
@@ -36,8 +36,9 @@ start() {
         fi
     fi
     echo "Iniciando backend (Rust)..."
-    if [ ! -x "$BACKEND_BIN" ]; then
-        echo "    Compilando backend Rust..."
+    if [ ! -x "$BACKEND_BIN" ] ||
+        [ "$(source_mtime "$ROOT_DIR/rust")" -gt "$(file_mtime "$BACKEND_BIN")" ]; then
+        echo "    Compilando backend Rust (fuente más nueva que el binario)..."
         ensure_cargo || return 1
         (cd "$ROOT_DIR/rust" && cargo build --release -p catodo-server) || return 1
     fi
@@ -87,8 +88,11 @@ status() {
         return 1
     fi
     echo "Backend: PID $pid, puerto $PORT"
-    if backend_stale "$pid" "$ROOT_DIR/rust/crates/catodo-server/src/main.rs"; then
+    if backend_stale "$pid" "$ROOT_DIR/rust"; then
         echo "  ⚠ código fuente más nuevo que el proceso — reiniciar"
+    elif [ ! -x "$BACKEND_BIN" ] ||
+        [ "$(source_mtime "$ROOT_DIR/rust")" -gt "$(file_mtime "$BACKEND_BIN")" ]; then
+        echo "  ⚠ binario más viejo que el código fuente — reiniciar"
     else
         echo "  ✓ código al día"
     fi
