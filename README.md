@@ -296,7 +296,15 @@ o por API.
   `~/.local/share/catodo/media-cache/`. La primera reproducción tarda unos
   segundos; después sale de caché y conserva seek/resume. Si preferís liberar
   espacio, borrá `media-cache/`: se regenera al reproducir.
-- Progreso/resume aislado por canal.
+- **Audio:** si el archivo tiene varias pistas, el botón `AUDIO` del panel deja
+  elegir la pista. La elección se recuerda por canal; las pistas AC3/DTS se
+  transcodifican a AAC y el video no se recodifica.
+- **Subtítulos:** los tracks de texto embebidos (ASS/SSA/SRT/mov_text/WebVTT)
+  se convierten a WebVTT en caché y se activan desde `SUBS`. Los subtítulos de
+  imagen (PGS/DVD) no se ofrecen porque requerirían OCR.
+- **Progreso/resume** aislado por canal: se guarda al pausar, cada ~10 s, al
+  buscar y al cambiar de canal o volver al Home. La lista muestra `▶ mm:ss`
+  para retomar y `✓` en los episodios vistos.
 - No hay un canal Anime built-in: si querés Anime, creá un canal apuntando a
   `~/Anime`. `anime_dir` queda como clave legacy sin efecto.
 

@@ -53,17 +53,44 @@ current_pid() {
 }
 
 # ---------------------------------------------------------------------------
-# backend_stale PID SRC_FILE
+# file_mtime FILE
+#   Epoch de modificación de un archivo (0 si no existe).
+# ---------------------------------------------------------------------------
+file_mtime() {
+    stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0
+}
+
+# ---------------------------------------------------------------------------
+# source_mtime ROOT
+#   Epoch de la modificación más reciente del árbol Rust (excluye target/).
+#   No alcanza con main.rs: un cambio en media.rs, un crate o Cargo.lock
+#   obliga a reciclar el backend igual.
+# ---------------------------------------------------------------------------
+source_mtime() {
+    local root="$1"
+    local newest=0 mtime
+    while IFS= read -r file; do
+        mtime=$(file_mtime "$file")
+        [ "$mtime" -gt "$newest" ] && newest="$mtime"
+    done < <(find "$root" \
+        -path '*/target' -prune -o \
+        -type f \( -name '*.rs' -o -name 'Cargo.toml' -o -name 'Cargo.lock' \) -print 2>/dev/null)
+    printf '%s' "$newest"
+}
+
+# ---------------------------------------------------------------------------
+# backend_stale PID SRC_ROOT
 #   Devuelve 0 (true) si el proceso PID arrancó antes de la última
-#   modificación de SRC_FILE. Esto es la heurística del backend-recycle:
-#   si el código cambió mientras corría, hay que reiniciar.
+#   modificación del árbol SRC_ROOT. Esto es la heurística del backend-recycle:
+#   si cualquier fuente cambió mientras corría, hay que reiniciar.
 # ---------------------------------------------------------------------------
 backend_stale() {
     local pid="$1"
     local src="$2"
     [ -z "$pid" ] && return 0
     local src_mtime
-    src_mtime=$(stat -c %Y "$src" 2>/dev/null || stat -f %m "$src" 2>/dev/null || echo 0)
+    src_mtime=$(source_mtime "$src")
+    [ "$src_mtime" -eq 0 ] && return 0
     local start_epoch
     if [ "$(uname -s)" = "Darwin" ]; then
         # macOS: `ps -o lstart=` devuelve "Wed Aug 27 14:23:01 2025" → epoch.

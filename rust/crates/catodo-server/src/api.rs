@@ -59,6 +59,10 @@ pub fn router(state: ServerState) -> Router {
         .route("/api/channels/{channel_id}/episodes", get(channel_episodes))
         .route("/api/channels/{channel_id}/history", get(channel_history))
         .route("/api/channels/{channel_id}/stream", get(channel_stream))
+        .route(
+            "/api/channels/{channel_id}/subtitles",
+            get(channel_subtitles),
+        )
         .route("/api/channels/{channel_id}/audio", get(channel_audio))
         .route("/api/channels/{channel_id}/boxart", get(channel_boxart))
         .route("/api/volume", post(volume))
@@ -307,6 +311,33 @@ async fn channel_stream(
                 .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response());
         }
         return not_found("channel has no stream").into_response();
+    };
+    match serve_file(&path, &headers).await {
+        Ok(response) => response,
+        Err(error) => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "detail": error.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+async fn channel_subtitles(
+    State(state): State<ServerState>,
+    Path(channel_id): Path<String>,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(channel) = state.manager.get(&channel_id).await else {
+        return not_found(format!("unknown channel: {channel_id}")).into_response();
+    };
+    let ordinal = query
+        .get("track")
+        .and_then(|value| value.parse::<usize>().ok())
+        .unwrap_or(0);
+    let rel = query.get("episode").map(String::as_str);
+    let Some(path) = channel.subtitle_file(ordinal, rel).await else {
+        return not_found("subtitle not available").into_response();
     };
     match serve_file(&path, &headers).await {
         Ok(response) => response,

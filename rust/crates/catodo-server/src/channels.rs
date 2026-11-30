@@ -80,6 +80,11 @@ pub trait Channel: Send + Sync {
         None
     }
 
+    /// Pista de subtítulos de un episodio (o del actual), ya convertida a WebVTT.
+    async fn subtitle_file(&self, _ordinal: usize, _rel: Option<&str>) -> Option<PathBuf> {
+        None
+    }
+
     async fn history_state(&self) -> Value {
         json!({})
     }

@@ -62,7 +62,10 @@ En esta máquina (macOS arm64) se desarrolla el target Linux (`systemd/`,
   modo `series`/`movies`/`collections`, icono, color y orden (CRUD en
   Ajustes → Emisión, local-only; la carpeta se elige con el diálogo nativo).
   No hay Anime builtin; `anime_dir`/`anime_progress` quedan
-  inertes. El menú (Tab) y Home usan los metadatos de cada canal.
+  inertes. El menú (Tab) y Home usan los metadatos de cada canal. La emisión
+  remuxea a MP4 con caché, ofrece selector de audio por pista (persistido por
+  canal) y subtítulos de texto convertidos a WebVTT; el progreso se guarda
+  también al cambiar de canal.
 - Atajos: `Tab` menú vertical, `Alt+C` + número para salto
   arbitrario, y combos personalizados en Ajustes → Atajos. Persisten en
   `channel_jump_combo`/`shortcuts`; los webviews reenvían Alt+tecla y dígitos.
@@ -124,8 +127,10 @@ puertos/PIDs por checkout en `/tmp/catodo-dev-<hash>.env` para reusar
 backend/Vite sanos. `--force-new` ignora el estado, `--no-reuse` no reusa y
 `--dry-run` sólo imprime los puertos. El cleanup mata únicamente los procesos
 de esa corrida (nada de `pkill` globales). La heurística de reciclado compara el
-start time del proceso contra el mtime de
-`rust/crates/catodo-server/src/main.rs`.
+start time del proceso contra el mtime más nuevo de `rust/` (excluye `target/`),
+así que un cambio en cualquier crate reinicia el backend. `run-prod.sh` también
+recompila si el binario de release es más viejo que las fuentes: después de un
+`git pull` no se queda corriendo código anterior.
 
 ## Mapa de módulos
 
