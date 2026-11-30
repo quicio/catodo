@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -23,8 +23,10 @@ const VIDEO_EXTS: &[&str] = &["mp4", "mkv", "avi", "webm", "mov"];
 const NATIVE_EXTS: &[&str] = &["mp4", "m4v", "webm"];
 const CACHE_DIR: &str = "media-cache";
 /// Subir cuando cambie la estrategia de remux: invalida cachés viejas.
-const CACHE_VERSION: u32 = 2;
+const CACHE_VERSION: u32 = 4;
 const SCAN_TTL: Duration = Duration::from_secs(60);
+/// Distingue temporales de intentos concurrentes dentro del mismo proceso.
+static REMUX_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone)]
 struct Episode {
@@ -47,11 +49,81 @@ impl Episode {
             "rel": self.rel,
         })
     }
+
+    fn to_value_with_progress(&self, items: Option<&Map<String, Value>>) -> Value {
+        let mut value = self.to_value();
+        let entry = items.and_then(|items| items.get(&self.rel));
+        let watched = entry
+            .and_then(|entry| entry.get("watched"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let position = entry
+            .and_then(|entry| entry.get("position"))
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        value["watched"] = json!(watched);
+        // Un episodio ya visto arranca de cero, no al borde del final.
+        value["position_seconds"] = json!(if watched { 0.0 } else { position });
+        value
+    }
 }
 
 #[derive(Debug, Default, Clone)]
 struct AudioTrack {
     codec: Option<String>,
+    language: Option<String>,
+    title: Option<String>,
+    channels: Option<u64>,
+}
+
+impl AudioTrack {
+    fn to_value(&self, ordinal: usize) -> Value {
+        json!({
+            "ordinal": ordinal,
+            "codec": self.codec,
+            "language": self.language,
+            "title": self.title,
+            "channels": self.channels,
+        })
+    }
+
+    fn is_playable(&self) -> bool {
+        matches!(
+            self.codec.as_deref(),
+            Some("aac" | "mp3" | "opus" | "vorbis")
+        )
+    }
+}
+
+#[derive(Debug, Default, Clone)]
+struct SubtitleTrack {
+    /// Ordinal real dentro de `0:s:N` (incluye pistas de bitmap descartadas).
+    ordinal: usize,
+    codec: Option<String>,
+    language: Option<String>,
+    title: Option<String>,
+    forced: bool,
+}
+
+impl SubtitleTrack {
+    fn to_value(&self) -> Value {
+        json!({
+            "ordinal": self.ordinal,
+            "codec": self.codec,
+            "language": self.language,
+            "title": self.title,
+            "forced": self.forced,
+            "label": self.label(),
+        })
+    }
+
+    fn label(&self) -> String {
+        let language = self.language.as_deref().unwrap_or("und").to_uppercase();
+        match self.title.as_deref().filter(|title| !title.is_empty()) {
+            Some(title) => format!("{language} · {title}"),
+            None => language,
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone)]
@@ -59,6 +131,82 @@ struct MediaProbe {
     video: Option<String>,
     video_pix_fmt: Option<String>,
     audio: Vec<AudioTrack>,
+    /// Sólo subtítulos de texto: los bitmap (PGS/DVD) no se pueden pasar a VTT.
+    subtitles: Vec<SubtitleTrack>,
+}
+
+/// ¿Se puede convertir a WebVTT? Los bitmap necesitarían OCR.
+fn is_text_subtitle(codec: Option<&str>) -> bool {
+    matches!(
+        codec,
+        Some("subrip" | "ass" | "ssa" | "webvtt" | "mov_text" | "text")
+    )
+}
+
+fn stream_tag(stream: &Value, key: &str) -> Option<String> {
+    stream["tags"][key]
+        .as_str()
+        .map(str::to_string)
+        .filter(|value| !value.is_empty())
+}
+
+/// (nombre seguro, hash de ruta, mtime, tamaño) para nombrar cachés.
+fn source_fingerprint(source: &Path) -> Option<(String, u64, u64, u64)> {
+    let metadata = std::fs::metadata(source).ok()?;
+    let size = metadata.len();
+    let modified = metadata
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for byte in source.to_string_lossy().as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let stem = source
+        .file_stem()
+        .map(|value| value.to_string_lossy().to_string())
+        .unwrap_or_default();
+    let safe: String = stem
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || character == '-' || character == '_' {
+                character
+            } else {
+                '_'
+            }
+        })
+        .take(60)
+        .collect();
+    Some((safe, hash, modified, size))
+}
+
+/// Borra el temporal si la preparación se cancela (cliente que corta o cambia
+/// de episodio). Sin esto quedan `.part` huérfanos y, peor, un ffmpeg vivo
+/// puede seguir escribiendo sobre una caché ya renombrada.
+struct TempFile {
+    path: PathBuf,
+    keep: bool,
+}
+
+impl TempFile {
+    fn new(path: PathBuf) -> Self {
+        Self { path, keep: false }
+    }
+
+    fn keep(mut self) {
+        self.keep = true;
+    }
+}
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        if !self.keep {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
 }
 
 /// ¿Chromium puede abrir este archivo tal cual? Sólo por contenedor: los
@@ -82,6 +230,7 @@ async fn probe_local(ffprobe: &str, path: &Path) -> Option<MediaProbe> {
     }
     let parsed: Value = serde_json::from_slice(&output.stdout).ok()?;
     let mut probe = MediaProbe::default();
+    let mut subtitle_ordinal = 0;
     for stream in parsed["streams"].as_array()? {
         // Las carátulas embebidas son streams de video "attached_pic".
         if stream["disposition"]["attached_pic"].as_i64() == Some(1) {
@@ -94,7 +243,24 @@ async fn probe_local(ffprobe: &str, path: &Path) -> Option<MediaProbe> {
             }
             Some("audio") => probe.audio.push(AudioTrack {
                 codec: stream["codec_name"].as_str().map(str::to_string),
+                language: stream_tag(stream, "language"),
+                title: stream_tag(stream, "title"),
+                channels: stream["channels"].as_u64(),
             }),
+            Some("subtitle") => {
+                let codec = stream["codec_name"].as_str().map(str::to_string);
+                let track = SubtitleTrack {
+                    ordinal: subtitle_ordinal,
+                    codec,
+                    language: stream_tag(stream, "language"),
+                    title: stream_tag(stream, "title"),
+                    forced: stream["disposition"]["forced"].as_i64() == Some(1),
+                };
+                subtitle_ordinal += 1;
+                if is_text_subtitle(track.codec.as_deref()) {
+                    probe.subtitles.push(track);
+                }
+            }
             _ => {}
         }
     }
@@ -121,9 +287,19 @@ pub struct MediaChannel {
     broker: EventBroker,
     store: Store,
     progress_key: String,
+    audio_key: String,
+    subtitle_key: String,
+    /// Preferencias por canal: ordinal de pista; se reutilizan entre episodios.
+    audio_ordinal: RwLock<Option<usize>>,
+    subtitle_ordinal: RwLock<Option<usize>>,
     scanned_at: Mutex<Option<Instant>>,
+    /// Último probe del episodio (ruta + mtime + tamaño): evita re-ejecutar
+    /// ffprobe en cada request Range o en cada consulta de estado.
+    probe_cache: Mutex<Option<(PathBuf, u64, u64, MediaProbe)>>,
     /// Serializa el remux: una petición prepara y el resto espera.
     normalizing: Mutex<()>,
+    /// Serializa la extracción de subtítulos (independiente del remux de video).
+    subtitling: Mutex<()>,
     ffmpeg: String,
     ffprobe: String,
 }
@@ -131,6 +307,17 @@ pub struct MediaChannel {
 impl MediaChannel {
     fn new(library: Library, broker: EventBroker, data_dir: impl Into<PathBuf>) -> Self {
         let progress_key = format!("media_progress_{}", library.id);
+        let audio_key = format!("media_audio_{}", library.id);
+        let subtitle_key = format!("media_subtitle_{}", library.id);
+        let store = Store::new(data_dir);
+        let audio_ordinal = store
+            .load(&audio_key, Value::Null)
+            .as_u64()
+            .map(|value| value as usize);
+        let subtitle_ordinal = store
+            .load(&subtitle_key, Value::Null)
+            .as_u64()
+            .map(|value| value as usize);
         Self {
             info: ChannelInfo::new(&library.id, &library.name, "app")
                 .with_icon(if library.icon.is_empty() {
@@ -145,10 +332,16 @@ impl MediaChannel {
             current: RwLock::new(None),
             playing: AtomicBool::new(false),
             broker,
-            store: Store::new(data_dir),
+            store,
             progress_key,
+            audio_key,
+            subtitle_key,
+            audio_ordinal: RwLock::new(audio_ordinal),
+            subtitle_ordinal: RwLock::new(subtitle_ordinal),
             scanned_at: Mutex::new(None),
+            probe_cache: Mutex::new(None),
             normalizing: Mutex::new(()),
+            subtitling: Mutex::new(()),
             ffmpeg: resolve_binary("ffmpeg"),
             ffprobe: resolve_binary("ffprobe"),
         }
@@ -161,45 +354,79 @@ impl MediaChannel {
         self
     }
 
-    /// Ruta de caché estable por archivo, invalidada por mtime + tamaño.
-    fn remux_cache_path(&self, source: &Path) -> Option<PathBuf> {
+    /// Ruta de caché estable por archivo y pista, invalidada por mtime + tamaño.
+    fn remux_cache_path(&self, source: &Path, audio_ordinal: usize) -> Option<PathBuf> {
+        let (safe, hash, modified, size) = source_fingerprint(source)?;
+        Some(self.store.data_dir().join(CACHE_DIR).join(format!(
+            "v{CACHE_VERSION}-{safe}-{hash:016x}-{modified}-{size}-a{audio_ordinal}.mp4"
+        )))
+    }
+
+    /// Ruta del WebVTT cacheado para una pista de subtítulos.
+    fn subtitle_cache_path(&self, source: &Path, ordinal: usize) -> Option<PathBuf> {
+        let (safe, hash, modified, size) = source_fingerprint(source)?;
+        Some(
+            self.store
+                .data_dir()
+                .join(CACHE_DIR)
+                .join("subs")
+                .join(format!(
+                    "v{CACHE_VERSION}-{safe}-{hash:016x}-{modified}-{size}-s{ordinal}.vtt"
+                )),
+        )
+    }
+
+    /// Probe con caché de una entrada: ruta, mtime y tamaño deben coincidir.
+    async fn probe(&self, source: &Path) -> Option<MediaProbe> {
         let metadata = std::fs::metadata(source).ok()?;
-        let size = metadata.len();
         let modified = metadata
             .modified()
             .ok()?
             .duration_since(std::time::UNIX_EPOCH)
             .ok()?
             .as_secs();
-        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-        for byte in source.to_string_lossy().as_bytes() {
-            hash ^= u64::from(*byte);
-            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        let size = metadata.len();
+        let mut cache = self.probe_cache.lock().await;
+        if let Some((path, mtime, cached_size, probe)) = cache.as_ref() {
+            if path.as_path() == source && *mtime == modified && *cached_size == size {
+                return Some(probe.clone());
+            }
         }
-        let stem = source
-            .file_stem()
-            .map(|value| value.to_string_lossy().to_string())
-            .unwrap_or_default();
-        let safe: String = stem
-            .chars()
-            .map(|character| {
-                if character.is_ascii_alphanumeric() || character == '-' || character == '_' {
-                    character
-                } else {
-                    '_'
-                }
-            })
-            .take(60)
-            .collect();
-        Some(self.store.data_dir().join(CACHE_DIR).join(format!(
-            "v{CACHE_VERSION}-{safe}-{hash:016x}-{modified}-{size}.mp4"
-        )))
+        let probe = probe_local(&self.ffprobe, source).await?;
+        *cache = Some((source.to_path_buf(), modified, size, probe.clone()));
+        Some(probe)
     }
 
-    /// Convierte (remux o transcode) el contenedor a un MP4 cacheado.
-    async fn ensure_mp4(&self, source: &Path) -> anyhow::Result<PathBuf> {
+    /// Ordinal de audio efectivo: el elegido si existe, o el primer AAC
+    /// (copiar es mucho más rápido que transcodificar) y si no el primero.
+    async fn audio_ordinal_for(&self, probe: Option<&MediaProbe>) -> usize {
+        let selected = *self.audio_ordinal.read().await;
+        let Some(probe) = probe else {
+            return selected.unwrap_or(0);
+        };
+        if probe.audio.is_empty() {
+            return 0;
+        }
+        if let Some(ordinal) = selected.filter(|ordinal| *ordinal < probe.audio.len()) {
+            return ordinal;
+        }
+        probe
+            .audio
+            .iter()
+            .position(AudioTrack::is_playable)
+            .unwrap_or(0)
+    }
+
+    /// Convierte (remux o transcode) el contenedor a un MP4 cacheado con la
+    /// pista de audio elegida.
+    async fn ensure_mp4(
+        &self,
+        source: &Path,
+        probe: Option<&MediaProbe>,
+        audio_ordinal: usize,
+    ) -> anyhow::Result<PathBuf> {
         let cache = self
-            .remux_cache_path(source)
+            .remux_cache_path(source, audio_ordinal)
             .ok_or_else(|| anyhow::anyhow!("no pude leer los metadatos de la fuente"))?;
         if cache.exists() {
             return Ok(cache);
@@ -208,43 +435,39 @@ impl MediaChannel {
         if cache.exists() {
             return Ok(cache);
         }
-        let probe = probe_local(&self.ffprobe, source).await;
-        let copy_video = probe.as_ref().map_or(true, |probe| {
+        let copy_video = probe.map_or(true, |probe| {
             matches!(probe.video.as_deref(), Some("h264"))
                 && matches!(
                     probe.video_pix_fmt.as_deref(),
                     Some("yuv420p" | "yuvj420p") | None
                 )
         });
-        let copy_audio = probe.as_ref().map_or(true, |probe| {
-            probe.audio.is_empty()
-                || probe.audio[0].codec.as_deref() == Some("aac")
-                || probe
-                    .audio
-                    .iter()
-                    .any(|track| track.codec.as_deref() == Some("aac"))
+        let copy_audio = probe.map_or(true, |probe| {
+            probe
+                .audio
+                .get(audio_ordinal)
+                .map_or(true, AudioTrack::is_playable)
         });
-        // Si el primer audio no es AAC, pero hay una pista AAC, se usa esa:
-        // copiar es órdenes de magnitud más rápido que transcodificar 24 min.
-        let audio_ordinal = probe
-            .as_ref()
-            .and_then(|probe| {
-                if probe.audio.first()?.codec.as_deref() == Some("aac") {
-                    Some(0)
-                } else {
-                    probe
-                        .audio
-                        .iter()
-                        .position(|track| track.codec.as_deref() == Some("aac"))
-                }
-            })
-            .unwrap_or(0);
         if let Some(parent) = cache.parent() {
             tokio::fs::create_dir_all(parent).await?;
         }
-        let tmp = cache.with_extension("part.mp4");
+        // Temporal único: si una petición se corta, su ffmpeg no puede escribir
+        // sobre el archivo que otra petición está preparando.
+        let tmp = cache.with_file_name(format!(
+            "{}.{}-{}.part.mp4",
+            cache
+                .file_stem()
+                .map(|value| value.to_string_lossy())
+                .unwrap_or_default(),
+            std::process::id(),
+            REMUX_SEQ.fetch_add(1, Ordering::Relaxed),
+        ));
+        let tmp_guard = TempFile::new(tmp.clone());
         let mut command = Command::new(&self.ffmpeg);
         command
+            // Si el request se cancela, el guard borra el temporal y tokio mata
+            // el ffmpeg: nunca queda un proceso huérfano escribiendo la caché.
+            .kill_on_drop(true)
             .arg("-hide_banner")
             .arg("-loglevel")
             .arg("error")
@@ -278,13 +501,13 @@ impl MediaChannel {
         tracing::info!(
             source = %source.display(),
             cache = %cache.display(),
+            audio_ordinal,
             copy_video,
             copy_audio,
             "media: preparando MP4 compatible"
         );
         let output = command.output().await?;
         if !output.status.success() {
-            let _ = tokio::fs::remove_file(&tmp).await;
             let detail = String::from_utf8_lossy(&output.stderr);
             anyhow::bail!(
                 "ffmpeg falló: {}",
@@ -292,14 +515,25 @@ impl MediaChannel {
             );
         }
         tokio::fs::rename(&tmp, &cache).await?;
+        tmp_guard.keep();
         Ok(cache)
     }
 
     async fn playable_path(&self, source: &Path) -> PathBuf {
-        if is_native_container(source) {
+        let probe = self.probe(source).await;
+        let audio_ordinal = self.audio_ordinal_for(probe.as_ref()).await;
+        // Un MP4/WebM nativo se sirve directo sólo si su primera pista de audio
+        // es reproducible. Si el usuario eligió otra (o la primera es AC3/DTS),
+        // hay que remuxear para entregar el audio correcto.
+        let native_direct = is_native_container(source)
+            && audio_ordinal == 0
+            && probe.as_ref().map_or(true, |probe| {
+                probe.audio.first().map_or(true, AudioTrack::is_playable)
+            });
+        if native_direct {
             return source.to_path_buf();
         }
-        match self.ensure_mp4(source).await {
+        match self.ensure_mp4(source, probe.as_ref(), audio_ordinal).await {
             Ok(path) => path,
             Err(error) => {
                 tracing::warn!(
@@ -310,6 +544,66 @@ impl MediaChannel {
                 source.to_path_buf()
             }
         }
+    }
+
+    /// Extrae una pista de subtítulos a WebVTT, con caché por fuente y pista.
+    async fn ensure_subtitle(&self, source: &Path, ordinal: usize) -> anyhow::Result<PathBuf> {
+        let cache = self
+            .subtitle_cache_path(source, ordinal)
+            .ok_or_else(|| anyhow::anyhow!("no pude leer los metadatos de la fuente"))?;
+        if cache.exists() {
+            return Ok(cache);
+        }
+        let _guard = self.subtitling.lock().await;
+        if cache.exists() {
+            return Ok(cache);
+        }
+        if let Some(parent) = cache.parent() {
+            tokio::fs::create_dir_all(parent).await?;
+        }
+        let tmp = cache.with_file_name(format!(
+            "{}.{}-{}.part.vtt",
+            cache
+                .file_stem()
+                .map(|value| value.to_string_lossy())
+                .unwrap_or_default(),
+            std::process::id(),
+            REMUX_SEQ.fetch_add(1, Ordering::Relaxed),
+        ));
+        let tmp_guard = TempFile::new(tmp.clone());
+        let output = Command::new(&self.ffmpeg)
+            .kill_on_drop(true)
+            .arg("-hide_banner")
+            .arg("-loglevel")
+            .arg("error")
+            .arg("-y")
+            .arg("-i")
+            .arg(source)
+            .arg("-map")
+            .arg(format!("0:s:{ordinal}"))
+            .args(["-c:s", "webvtt", "-f", "webvtt"])
+            .arg(&tmp)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .output()
+            .await?;
+        if !output.status.success() {
+            let detail = String::from_utf8_lossy(&output.stderr);
+            anyhow::bail!(
+                "ffmpeg falló al extraer subtítulos: {}",
+                detail.lines().last().unwrap_or("sin detalle").trim()
+            );
+        }
+        tokio::fs::rename(&tmp, &cache).await?;
+        tmp_guard.keep();
+        tracing::info!(
+            source = %source.display(),
+            cache = %cache.display(),
+            ordinal,
+            "media: subtítulos extraídos a WebVTT"
+        );
+        Ok(cache)
     }
 
     async fn refresh(&self) {
@@ -335,11 +629,15 @@ impl MediaChannel {
     }
 
     async fn episode_values(&self) -> Vec<Value> {
+        let progress = self
+            .store
+            .load(&self.progress_key, json!({"version": 1, "items": {}}));
+        let items = progress.get("items").and_then(Value::as_object);
         self.episodes
             .read()
             .await
             .iter()
-            .map(Episode::to_value)
+            .map(|episode| episode.to_value_with_progress(items))
             .collect()
     }
 
@@ -454,6 +752,52 @@ impl Channel for MediaChannel {
             }
         }
         let current = self.current_episode().await;
+        let progress = self
+            .store
+            .load(&self.progress_key, json!({"version": 1, "items": {}}));
+        let items = progress.get("items").and_then(Value::as_object);
+        let current_value = current
+            .as_ref()
+            .map(|episode| episode.to_value_with_progress(items));
+        let probe = match current.as_ref() {
+            Some(episode) => self.probe(Path::new(&episode.path)).await,
+            None => None,
+        };
+        let audio_tracks: Vec<Value> = probe
+            .as_ref()
+            .map(|probe| {
+                probe
+                    .audio
+                    .iter()
+                    .enumerate()
+                    .map(|(ordinal, track)| track.to_value(ordinal))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let subtitle_tracks: Vec<Value> = probe
+            .as_ref()
+            .map(|probe| {
+                probe
+                    .subtitles
+                    .iter()
+                    .map(SubtitleTrack::to_value)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let selected_audio = if probe.as_ref().is_some_and(|probe| !probe.audio.is_empty()) {
+            json!(self.audio_ordinal_for(probe.as_ref()).await)
+        } else {
+            Value::Null
+        };
+        let stored_subtitle = *self.subtitle_ordinal.read().await;
+        let selected_subtitle = match (&probe, stored_subtitle) {
+            (Some(probe), Some(ordinal))
+                if probe.subtitles.iter().any(|track| track.ordinal == ordinal) =>
+            {
+                json!(ordinal)
+            }
+            _ => Value::Null,
+        };
         Ok(json!({
             "id": self.info.id,
             "name": self.info.name,
@@ -461,8 +805,12 @@ impl Channel for MediaChannel {
             "base": self.library.path,
             "count": episodes.len(),
             "series": series,
-            "current": current.map(|episode| episode.to_value()),
+            "current": current_value,
             "playing": self.playing.load(Ordering::SeqCst),
+            "audio_tracks": audio_tracks,
+            "selected_audio": selected_audio,
+            "subtitle_tracks": subtitle_tracks,
+            "selected_subtitle": selected_subtitle,
         }))
     }
 
@@ -493,11 +841,37 @@ impl Channel for MediaChannel {
                 }
             }
             "seek" => {
-                if let Some(episode) = self.current_episode().await {
-                    let position = args.get("position").and_then(Value::as_f64).unwrap_or(0.0);
-                    let duration = args.get("duration").and_then(Value::as_f64).unwrap_or(0.0);
-                    self.save_progress(&episode.rel, position, duration).await;
+                let position = args.get("position").and_then(Value::as_f64).unwrap_or(0.0);
+                let duration = args.get("duration").and_then(Value::as_f64).unwrap_or(0.0);
+                // El cliente manda el episodio que está reproduciendo. Así un
+                // seek que llega justo después de un `set_episode` no contamina
+                // el progreso del episodio nuevo.
+                let explicit = args.get("episode").and_then(Value::as_str);
+                let target = if let Some(rel) = explicit.filter(|rel| !rel.is_empty()) {
+                    self.episodes
+                        .read()
+                        .await
+                        .iter()
+                        .find(|episode| episode.rel == rel || episode.path == rel)
+                        .map(|episode| episode.rel.clone())
+                } else {
+                    self.current_episode().await.map(|episode| episode.rel)
+                };
+                if let Some(rel) = target {
+                    self.save_progress(&rel, position, duration).await;
                 }
+            }
+            "set_audio" => {
+                if let Some(ordinal) = args.get("ordinal").and_then(Value::as_u64) {
+                    *self.audio_ordinal.write().await = Some(ordinal as usize);
+                    let _ = self.store.save(&self.audio_key, &json!(ordinal)).await;
+                }
+            }
+            "set_subtitle" => {
+                let ordinal = args.get("ordinal").and_then(Value::as_u64);
+                *self.subtitle_ordinal.write().await = ordinal.map(|value| value as usize);
+                let stored = ordinal.map_or(Value::Null, |value| json!(value));
+                let _ = self.store.save(&self.subtitle_key, &stored).await;
             }
             "end" => {
                 if let Some(episode) = self.current_episode().await {
@@ -520,6 +894,36 @@ impl Channel for MediaChannel {
     async fn current_stream(&self) -> Option<PathBuf> {
         let episode = self.current_episode().await?;
         Some(self.playable_path(Path::new(&episode.path)).await)
+    }
+
+    async fn subtitle_file(&self, ordinal: usize, rel: Option<&str>) -> Option<PathBuf> {
+        let episode = match rel.filter(|rel| !rel.is_empty()) {
+            Some(rel) => self
+                .episodes
+                .read()
+                .await
+                .iter()
+                .find(|episode| episode.rel == rel || episode.path == rel)
+                .cloned(),
+            None => self.current_episode().await,
+        }?;
+        let source = Path::new(&episode.path);
+        let probe = self.probe(source).await?;
+        if !probe.subtitles.iter().any(|track| track.ordinal == ordinal) {
+            return None;
+        }
+        match self.ensure_subtitle(source, ordinal).await {
+            Ok(path) => Some(path),
+            Err(error) => {
+                tracing::warn!(
+                    source = %source.display(),
+                    ordinal,
+                    %error,
+                    "media: no se pudo extraer el subtítulo"
+                );
+                None
+            }
+        }
     }
 }
 
@@ -824,10 +1228,175 @@ mod tests {
         let source = dir.join("Ep 1.mkv");
         std::fs::write(&source, b"a").unwrap();
         let channel = test_channel(&dir, dir.join("data"));
-        let first = channel.remux_cache_path(&source).unwrap();
+        let first = channel.remux_cache_path(&source, 1).unwrap();
         assert!(first.starts_with(dir.join("data").join(CACHE_DIR)));
+        assert!(first.to_string_lossy().contains("-a1.mp4"));
+        assert_ne!(first, channel.remux_cache_path(&source, 0).unwrap());
         std::fs::write(&source, b"ab").unwrap();
-        assert_ne!(first, channel.remux_cache_path(&source).unwrap());
+        assert_ne!(first, channel.remux_cache_path(&source, 1).unwrap());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn probe_reads_audio_and_only_text_subtitles() {
+        let dir = workdir("probe");
+        let source = dir.join("Ep 1.mkv");
+        std::fs::write(&source, b"matroska").unwrap();
+        let ffprobe = dir.join("ffprobe-fake");
+        std::fs::write(
+            &ffprobe,
+            "#!/bin/sh\necho '{\"streams\":[\
+             {\"codec_type\":\"video\",\"codec_name\":\"h264\",\"pix_fmt\":\"yuv420p\"},\
+             {\"codec_type\":\"audio\",\"codec_name\":\"ac3\",\"channels\":6,\"tags\":{\"language\":\"spa\",\"title\":\"Latino\"}},\
+             {\"codec_type\":\"audio\",\"codec_name\":\"aac\",\"channels\":2,\"tags\":{\"language\":\"jpn\"}},\
+             {\"codec_type\":\"subtitle\",\"codec_name\":\"hdmv_pgs_subtitle\",\"tags\":{\"language\":\"spa\"}},\
+             {\"codec_type\":\"subtitle\",\"codec_name\":\"ass\",\"tags\":{\"language\":\"spa\",\"title\":\"Full\"},\"disposition\":{\"forced\":0}}\
+             ]}'\n",
+        )
+        .unwrap();
+        let mut perms = std::fs::metadata(&ffprobe).unwrap().permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
+        std::fs::set_permissions(&ffprobe, perms).unwrap();
+
+        let probe = probe_local(ffprobe.to_str().unwrap(), &source)
+            .await
+            .expect("probe");
+        assert_eq!(probe.audio.len(), 2);
+        assert_eq!(probe.audio[0].language.as_deref(), Some("spa"));
+        assert_eq!(probe.audio[0].channels, Some(6));
+        assert_eq!(probe.audio[1].codec.as_deref(), Some("aac"));
+        assert_eq!(probe.subtitles.len(), 1);
+        assert_eq!(probe.subtitles[0].codec.as_deref(), Some("ass"));
+        // El ordinal real sigue siendo 1: la PGS anterior ocupa el 0.
+        assert_eq!(probe.subtitles[0].ordinal, 1);
+        assert_eq!(probe.subtitles[0].label(), "SPA · Full");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn episode_values_include_saved_progress() {
+        let dir = workdir("progress");
+        let channel = test_channel(&dir, dir.join("data"));
+        *channel.episodes.write().await = vec![Episode {
+            path: dir.join("Ep 1.mkv").to_string_lossy().to_string(),
+            name: "Ep 1".to_string(),
+            collection: String::new(),
+            series: "Show".to_string(),
+            season: String::new(),
+            rel: "Ep 1.mkv".to_string(),
+        }];
+
+        channel.save_progress("Ep 1.mkv", 300.0, 1000.0).await;
+        let values = channel.episode_values().await;
+        assert_eq!(values[0]["position_seconds"], json!(300.0));
+        assert_eq!(values[0]["watched"], json!(false));
+
+        channel.save_progress("Ep 1.mkv", 990.0, 1000.0).await;
+        let values = channel.episode_values().await;
+        // Visto: no se reanuda al borde del final.
+        assert_eq!(values[0]["position_seconds"], json!(0.0));
+        assert_eq!(values[0]["watched"], json!(true));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn seek_uses_the_episode_sent_by_the_client() {
+        let dir = workdir("seek-target");
+        let channel = test_channel(&dir, dir.join("data"));
+        *channel.episodes.write().await = vec![
+            Episode {
+                path: dir.join("Ep 1.mkv").to_string_lossy().to_string(),
+                name: "Ep 1".to_string(),
+                collection: String::new(),
+                series: "Show".to_string(),
+                season: String::new(),
+                rel: "Ep 1.mkv".to_string(),
+            },
+            Episode {
+                path: dir.join("Ep 2.mkv").to_string_lossy().to_string(),
+                name: "Ep 2".to_string(),
+                collection: String::new(),
+                series: "Show".to_string(),
+                season: String::new(),
+                rel: "Ep 2.mkv".to_string(),
+            },
+        ];
+        *channel.current.write().await = Some(1);
+
+        let mut args = Map::new();
+        args.insert("episode".to_string(), json!("Ep 1.mkv"));
+        args.insert("position".to_string(), json!(42.0));
+        args.insert("duration".to_string(), json!(100.0));
+        channel.command("seek", args).await.unwrap();
+
+        let values = channel.episode_values().await;
+        assert_eq!(values[0]["position_seconds"], json!(42.0));
+        assert_eq!(values[1]["position_seconds"], json!(0.0));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn extracts_text_subtitle_to_cached_vtt() {
+        let dir = workdir("subs");
+        let source = dir.join("Ep 1.mkv");
+        std::fs::write(&source, b"matroska").unwrap();
+
+        let ffprobe = dir.join("ffprobe-fake");
+        std::fs::write(
+            &ffprobe,
+            "#!/bin/sh\necho '{\"streams\":[\
+             {\"codec_type\":\"video\",\"codec_name\":\"h264\",\"pix_fmt\":\"yuv420p\"},\
+             {\"codec_type\":\"subtitle\",\"codec_name\":\"hdmv_pgs_subtitle\"},\
+             {\"codec_type\":\"subtitle\",\"codec_name\":\"ass\",\"tags\":{\"language\":\"spa\"}}\
+             ]}'\n",
+        )
+        .unwrap();
+        let args_log = dir.join("ffmpeg-args.log");
+        let ffmpeg = dir.join("ffmpeg-fake");
+        std::fs::write(
+            &ffmpeg,
+            format!(
+                "#!/bin/sh\nlast=\"\"\nargs=\"\"\nfor arg in \"$@\"; do last=\"$arg\"; args=\"$args|$arg\"; done\nprintf '%s' \"$args\" > \"{}\"\nprintf 'WEBVTT' > \"$last\"\n",
+                args_log.display()
+            ),
+        )
+        .unwrap();
+        for bin in [&ffmpeg, &ffprobe] {
+            let mut perms = std::fs::metadata(bin).unwrap().permissions();
+            std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
+            std::fs::set_permissions(bin, perms).unwrap();
+        }
+
+        let channel = test_channel(&dir, dir.join("data"))
+            .with_binaries(ffmpeg.to_str().unwrap(), ffprobe.to_str().unwrap());
+        *channel.episodes.write().await = vec![Episode {
+            path: source.to_string_lossy().to_string(),
+            name: "Ep 1".to_string(),
+            collection: String::new(),
+            series: "Show".to_string(),
+            season: String::new(),
+            rel: "Ep 1.mkv".to_string(),
+        }];
+        *channel.current.write().await = Some(0);
+
+        assert!(
+            channel.subtitle_file(0, None).await.is_none(),
+            "PGS no se ofrece"
+        );
+        let served = channel
+            .subtitle_file(1, Some("Ep 1.mkv"))
+            .await
+            .expect("subtítulo ASS");
+        assert!(served.to_string_lossy().ends_with("-s1.vtt"));
+        assert_eq!(std::fs::read(&served).unwrap(), b"WEBVTT");
+        let args = std::fs::read_to_string(&args_log).unwrap();
+        assert!(args.contains("|0:s:1"), "mapea la pista real: {args}");
+        assert!(args.contains("|webvtt"), "convierte a WebVTT: {args}");
+        // Segunda petición: cache hit.
+        assert_eq!(
+            channel.subtitle_file(1, Some("Ep 1.mkv")).await.unwrap(),
+            served
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -880,6 +1449,89 @@ mod tests {
         assert!(args.contains("|-c:a|copy"), "debe copiar el AAC: {args}");
         // La segunda petición usa la caché.
         assert_eq!(channel.current_stream().await.unwrap(), served);
+
+        // Elegir la pista AC3 genera otra caché y transcodifica sólo el audio.
+        let mut select = Map::new();
+        select.insert("ordinal".to_string(), json!(0));
+        channel.command("set_audio", select).await.unwrap();
+        let ac3 = channel.current_stream().await.expect("stream con AC3");
+        assert_ne!(ac3, served);
+        assert!(ac3.to_string_lossy().contains("-a0.mp4"));
+        let args = std::fs::read_to_string(&args_log).unwrap();
+        assert!(
+            args.contains("|0:a:0?"),
+            "debe usar la pista elegida: {args}"
+        );
+        assert!(args.contains("|-c:a|aac"), "AC3 se transcode: {args}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[tokio::test]
+    async fn aborted_remux_leaves_no_cache_or_partials() {
+        let dir = workdir("abort");
+        let source = dir.join("Ep 1.mkv");
+        std::fs::write(&source, b"matroska").unwrap();
+
+        let ffprobe = dir.join("ffprobe-fake");
+        std::fs::write(
+            &ffprobe,
+            "#!/bin/sh\necho '{\"streams\":[{\"codec_type\":\"video\",\"codec_name\":\"h264\",\"pix_fmt\":\"yuv420p\"}]}'\n",
+        )
+        .unwrap();
+        let started = dir.join("ffmpeg-started");
+        let ffmpeg = dir.join("ffmpeg-slow");
+        std::fs::write(
+            &ffmpeg,
+            format!(
+                "#!/bin/sh\nlast=\"\"\nfor arg in \"$@\"; do last=\"$arg\"; done\nprintf 'partial' > \"$last\"\ntouch \"{}\"\nsleep 10\nprintf 'MP4' > \"$last\"\n",
+                started.display()
+            ),
+        )
+        .unwrap();
+        for bin in [&ffmpeg, &ffprobe] {
+            let mut perms = std::fs::metadata(bin).unwrap().permissions();
+            std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
+            std::fs::set_permissions(bin, perms).unwrap();
+        }
+
+        let channel = Arc::new(
+            test_channel(&dir, dir.join("data"))
+                .with_binaries(ffmpeg.to_str().unwrap(), ffprobe.to_str().unwrap()),
+        );
+        *channel.episodes.write().await = vec![Episode {
+            path: source.to_string_lossy().to_string(),
+            name: "Ep 1".to_string(),
+            collection: String::new(),
+            series: "Show".to_string(),
+            season: String::new(),
+            rel: "Ep 1.mkv".to_string(),
+        }];
+        *channel.current.write().await = Some(0);
+
+        let task = tokio::spawn({
+            let channel = channel.clone();
+            async move { channel.current_stream().await }
+        });
+        for _ in 0..200 {
+            if started.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(started.exists(), "ffmpeg no llegó a arrancar");
+        task.abort();
+        let _ = task.await;
+        // El Drop del guard corre al cancelar; dejamos que se libere el proceso.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+
+        let cache_dir = dir.join("data").join(CACHE_DIR);
+        let leftovers: Vec<_> = std::fs::read_dir(&cache_dir)
+            .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
+            .unwrap_or_default();
+        assert!(
+            leftovers.is_empty(),
+            "quedaron cache/temporales de un remux cancelado: {leftovers:?}"
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 

@@ -109,26 +109,69 @@ The channel SHALL publish `episode_changed` (with the episode record) whenever t
 
 ### Requirement: Progress reporting and seek-on-load
 
-The channel state and episode records SHALL include saved position and watched flag. The channel SHALL accept a `seek` command carrying the current position for periodic saves.
+The channel state, current episode and episode records SHALL include saved `position_seconds` and `watched`. The channel SHALL accept a `seek` command carrying position and duration. The frontend SHALL save on pause, on seek, periodically while playing, and before unmounting (channel switch or Home) using `sendBeacon`/`keepalive` so the progress survives navigation.
 
 #### Scenario: Episode records carry progress
 
 - **WHEN** `GET /api/channels/anime/state` is called
-- **THEN** each episode record includes `position_seconds` and `watched`.
+- **THEN** each episode record and `current` include `position_seconds` and `watched`.
 
 #### Scenario: Save position
 
-- **WHEN** a `{"command": "seek", "position": 754}` command arrives for the current episode
+- **WHEN** a `{"command": "seek", "position": 754, "duration": 1400}` command arrives for the current episode
 - **THEN** the position is persisted for that episode.
+
+#### Scenario: Channel switch keeps progress
+
+- **WHEN** the user watches episode 1 to 00:42 and opens another channel
+- **THEN** the frontend saves 42 seconds before unmounting and the next visit resumes from there.
+
+#### Scenario: Watched episodes restart
+
+- **WHEN** a saved episode is at or above 95% of its duration
+- **THEN** it is marked `watched` and resumes from the beginning instead of the end.
 
 ### Requirement: Resume in the player
 
-The frontend SHALL seek to the saved position when an episode with saved progress starts playing, and SHALL show a watched/resume indicator in the episode list.
+The frontend SHALL seek to the saved position when an episode with saved progress starts playing, and SHALL show a resume indicator (`▶ mm:ss`) or watched indicator (`✓`) in the episode list. Changing audio track SHALL preserve the current playback position.
 
 #### Scenario: Resume indicator
 
 - **WHEN** the episode list renders an episode with saved progress below the watched threshold
-- **THEN** it shows a resume indicator; watched episodes show a watched indicator.
+- **THEN** it shows a resume indicator; watched episodes show the watched indicator.
+
+### Requirement: Selección de audio
+
+The channel SHALL expose the current episode's audio tracks in its state (`audio_tracks` with `ordinal`, `codec`, `language`, `title`, `channels`) and the effective selection (`selected_audio`). A `set_audio` command SHALL persist the chosen ordinal per channel and subsequent streams SHALL use that track, with a cache entry keyed by source fingerprint and track. Without a saved selection the channel SHALL prefer a browser-playable track (AAC/MP3/Opus/Vorbis) and fall back to the first one.
+
+#### Scenario: Elegir otra pista
+
+- **WHEN** the user selects the track with ordinal 3
+- **THEN** `selected_audio` becomes 3, the next `/stream` request uses `0:a:3`, and the selection survives an episode change and a backend restart.
+
+#### Scenario: Pista compatible por defecto
+
+- **WHEN** the first track is AC3 and another track is AAC, with no saved selection
+- **THEN** the AAC ordinal is selected so the first playback does not transcode 24 minutes of audio.
+
+### Requirement: Subtítulos de texto
+
+The channel SHALL expose embedded text subtitle tracks (`ass`, `ssa`, `subrip`, `mov_text`, `webvtt`, `text`) in state (`subtitle_tracks` with the real `ordinal`, language, title and forced flag) and the current selection (`selected_subtitle`). It SHALL convert the selected track to WebVTT on demand at `GET /api/channels/{id}/subtitles?track=N`, cache the result under `media-cache/subs/`, and a `set_subtitle` command SHALL persist the selection or turn subtitles off. Bitmap subtitles (PGS/DVD/DVB) SHALL be omitted because they need OCR.
+
+#### Scenario: Activar subtítulos ASS
+
+- **WHEN** the user selects the ASS track of an MKV
+- **THEN** the response is a cached `text/vtt` file and the player shows its cues.
+
+#### Scenario: Apagar subtítulos
+
+- **WHEN** the user selects "Apagados"
+- **THEN** the `<track>` is removed and no subtitle is rendered, while the saved selection is cleared.
+
+#### Scenario: Bitmap no ofrecido
+
+- **WHEN** an episode only has `hdmv_pgs_subtitle`
+- **THEN** `subtitle_tracks` is empty and no subtitle option is shown.
 
 ### Requirement: Normalización de contenedor
 
@@ -158,6 +201,11 @@ The channel SHALL remux local files in non-native containers (`.mkv`, `.avi`, `.
 
 - **WHEN** the source file's mtime or size changes
 - **THEN** a new cache entry is produced instead of reusing the stale one.
+
+#### Scenario: Interrupted preparation
+
+- **WHEN** the client aborts the request while ffmpeg is preparing the MP4
+- **THEN** the temporary file is discarded, ffmpeg stops, and a partial MP4 is never published as cache; the next request prepares the file from scratch.
 
 #### Scenario: Remux failure
 

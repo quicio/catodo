@@ -10,6 +10,24 @@ interface Episode {
   season: string;
   rel: string;
   position_seconds?: number;
+  watched?: boolean;
+}
+
+interface AudioTrack {
+  ordinal: number;
+  codec?: string | null;
+  language?: string | null;
+  title?: string | null;
+  channels?: number | null;
+}
+
+interface SubtitleTrack {
+  ordinal: number;
+  codec?: string | null;
+  language?: string | null;
+  title?: string | null;
+  forced?: boolean;
+  label?: string;
 }
 
 interface EpisodeGroup {
@@ -71,6 +89,57 @@ interface MediaState {
   series: Record<string, { name: string; episodes: Episode[] }>;
   current: Episode | null;
   playing: boolean;
+  audio_tracks?: AudioTrack[];
+  selected_audio?: number | null;
+  subtitle_tracks?: SubtitleTrack[];
+  selected_subtitle?: number | null;
+}
+
+const LANGUAGE_NAMES: Record<string, string> = {
+  spa: "Español",
+  es: "Español",
+  esp: "Español",
+  eng: "Inglés",
+  en: "Inglés",
+  jpn: "Japonés",
+  ja: "Japonés",
+  por: "Portugués",
+  pt: "Portugués",
+  fra: "Francés",
+  fre: "Francés",
+  deu: "Alemán",
+  ger: "Alemán",
+  ita: "Italiano",
+  rus: "Ruso",
+  zho: "Chino",
+  chi: "Chino",
+  kor: "Coreano",
+  und: "Original",
+};
+
+function languageName(language?: string | null): string {
+  if (!language) return "Pista";
+  const key = language.toLowerCase();
+  return LANGUAGE_NAMES[key] || LANGUAGE_NAMES[key.slice(0, 3)] || language.toUpperCase();
+}
+
+function audioTrackLabel(track: AudioTrack, detailed = false): string {
+  const parts = [languageName(track.language)];
+  if (track.title) parts.push(track.title);
+  if (detailed) {
+    if (track.title && track.codec) parts.push(track.codec.toUpperCase());
+    if (track.channels) parts.push(`${track.channels} canales`);
+  } else if (!track.title && track.codec) {
+    parts.push(track.codec.toUpperCase());
+  }
+  return parts.join(" · ");
+}
+
+function subtitleTrackLabel(track: SubtitleTrack): string {
+  const base =
+    track.label ||
+    [languageName(track.language), track.title].filter(Boolean).join(" · ");
+  return track.forced ? `${base} · Forzados` : base;
 }
 
 interface EffectDef {
@@ -90,7 +159,13 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
   const [duration, setDuration] = useState(0);
   const [srcTs, setSrcTs] = useState(Date.now());
   const [effectIndex, setEffectIndex] = useState(0);
+  const [openMenu, setOpenMenu] = useState<"audio" | "subs" | null>(null);
+  const [preparing, setPreparing] = useState<"episode" | "audio" | null>("episode");
+  const [playbackError, setPlaybackError] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const resumeAtRef = useRef<number | null>(null);
+  const lastSavedRef = useRef(0);
+  const loadedRelRef = useRef<string | null>(null);
 
   const chApi = (suffix: string) => `/api/channels/${channelId}${suffix}`;
 
@@ -162,7 +237,10 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
     const wake = () => {
       setControlsVisible(true);
       if (timer !== null) clearTimeout(timer);
-      timer = window.setTimeout(() => setControlsVisible(false), 4000);
+      timer = window.setTimeout(() => {
+        setControlsVisible(false);
+        setOpenMenu(null);
+      }, 4000);
     };
     wake();
     const events = ["mousemove", "mousedown", "keydown", "touchstart"] as const;
@@ -179,14 +257,68 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
     if (v) v.volume = volume / 100;
   }, [volume]);
 
+  // Al desmontar (cambio de canal, Home, cierre) guardar el avance. sendBeacon
+  // sobrevive al desmontaje; keepalive es el fallback.
+  useEffect(() => {
+    const url = `/api/channels/${channelId}/command`;
+    return () => {
+      const v = videoRef.current;
+      if (!v || !Number.isFinite(v.duration) || v.duration <= 0) return;
+      const episode = loadedRelRef.current;
+      const body = JSON.stringify({
+        command: "seek",
+        position: v.currentTime,
+        duration: v.duration,
+        ...(episode ? { episode } : {}),
+      });
+      try {
+        if (navigator.sendBeacon(url, new Blob([body], { type: "application/json" }))) {
+          return;
+        }
+      } catch {}
+      fetch(url, {
+        method: "POST",
+        keepalive: true,
+        headers: { "Content-Type": "application/json" },
+        body,
+      }).catch(() => {});
+    };
+  }, [channelId]);
+
+  // reportar progreso al backend (resume / continuar viendo)
+  const reportProgress = () => {
+    const v = videoRef.current;
+    if (!v || !v.duration) return;
+    const episode = loadedRelRef.current;
+    return fetch(chApi("/command"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        command: "seek",
+        position: v.currentTime,
+        duration: v.duration,
+        ...(episode ? { episode } : {}),
+      }),
+    }).catch(() => {});
+  };
+
   const pickEpisode = async (rel: string) => {
     try {
+      // Guardar el avance del episodio anterior antes de cambiarlo: si el
+      // `set_episode` llegara primero, el seek caería en el episodio nuevo.
+      await reportProgress();
       await fetch(chApi("/command"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ command: "set_episode", episode: rel }),
       });
+      const st = await fetch(chApi("/state"));
+      if (st.ok) setState(await st.json());
       setShowList(false);
+      resumeAtRef.current = null;
+      lastSavedRef.current = 0;
+      setPreparing("episode");
+      setPlaybackError(false);
       setKey((k) => k + 1);
       setSrcTs(Date.now());
       setProgress(0);
@@ -195,6 +327,7 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
 
   const nav = async (cmd: string) => {
     try {
+      await reportProgress();
       const r = await fetch(chApi("/command"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -203,6 +336,10 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
       if (!r.ok) return;
       const st = await fetch(chApi("/state"));
       if (st.ok) setState(await st.json());
+      resumeAtRef.current = null;
+      lastSavedRef.current = 0;
+      setPreparing("episode");
+      setPlaybackError(false);
       setKey((k) => k + 1);
       setSrcTs(Date.now());
       setProgress(0);
@@ -212,6 +349,43 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
         v.play().catch(() => {});
         setIsPlaying(true);
       }
+    } catch {}
+  };
+
+  const selectAudio = async (ordinal: number) => {
+    const at = videoRef.current?.currentTime ?? 0;
+    try {
+      await fetch(chApi("/command"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ command: "set_audio", ordinal }),
+      });
+      setState((prev) => (prev ? { ...prev, selected_audio: ordinal } : prev));
+      resumeAtRef.current = at;
+      lastSavedRef.current = at;
+      setOpenMenu(null);
+      setPreparing("audio");
+      setPlaybackError(false);
+      setKey((k) => k + 1);
+      setSrcTs(Date.now());
+    } catch {}
+  };
+
+  const selectSubtitle = async (ordinal: number | null) => {
+    try {
+      await fetch(chApi("/command"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          ordinal === null
+            ? { command: "set_subtitle" }
+            : { command: "set_subtitle", ordinal },
+        ),
+      });
+      setState((prev) =>
+        prev ? { ...prev, selected_subtitle: ordinal } : prev,
+      );
+      setOpenMenu(null);
     } catch {}
   };
 
@@ -232,21 +406,6 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
     if (!v || !v.duration) return;
     v.currentTime = fraction * v.duration;
     setProgress(fraction);
-  };
-
-  // reportar progreso al backend (resume / continuar viendo)
-  const reportProgress = () => {
-    const v = videoRef.current;
-    if (!v || !v.duration) return;
-    fetch(chApi("/command"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        command: "seek",
-        position: v.currentTime,
-        duration: v.duration,
-      }),
-    }).catch(() => {});
   };
 
   if (!state || !state.current) {
@@ -278,13 +437,24 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
     : current.collection
       ? `${current.collection} · ${current.series}`
       : current.series;
+  const audioTracks = state.audio_tracks ?? [];
+  const subtitleTracks = state.subtitle_tracks ?? [];
+  const selectedAudio =
+    audioTracks.find((track) => track.ordinal === state.selected_audio) ??
+    audioTracks[0] ??
+    null;
+  const selectedSubtitle =
+    subtitleTracks.find((track) => track.ordinal === state.selected_subtitle) ??
+    null;
 
   const episodeButton = (episode: Episode) => (
     <button
       key={episode.rel}
       onClick={() => pickEpisode(episode.rel)}
       style={{
-        display: "block",
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
         width: "100%",
         textAlign: "left",
         padding: "8px 10px",
@@ -300,7 +470,22 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
         textOverflow: "ellipsis",
       }}
     >
-      {episode.name}
+      <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
+        {episode.name}
+      </span>
+      {episode.watched ? (
+        <span style={{ opacity: 0.45, fontSize: 11 }}>✓</span>
+      ) : episode.position_seconds && episode.position_seconds > 0 ? (
+        <span
+          style={{
+            fontFamily: "var(--font-mono)",
+            fontSize: 10,
+            opacity: 0.55,
+          }}
+        >
+          ▶ {fmtTime(episode.position_seconds)}
+        </span>
+      ) : null}
     </button>
   );
 
@@ -340,6 +525,75 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
     </div>
   );
 
+  const trackButton = (
+    label: string,
+    active: boolean,
+    onClick: () => void,
+  ) => (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 6,
+        maxWidth: "100%",
+        padding: "6px 12px",
+        borderRadius: 999,
+        border: `1px solid ${
+          active ? "color-mix(in srgb, var(--accent) 55%, transparent)" : "rgba(255,255,255,0.14)"
+        }`,
+        background: active
+          ? "color-mix(in srgb, var(--accent) 16%, transparent)"
+          : "rgba(255,255,255,0.05)",
+        color: "var(--text)",
+        fontFamily: "var(--font-mono)",
+        fontSize: 10,
+        letterSpacing: 0.8,
+        cursor: "pointer",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+      }}
+    >
+      {label}
+    </button>
+  );
+
+  const menuOption = (
+    key: string,
+    label: string,
+    active: boolean,
+    onClick: () => void,
+  ) => (
+    <button
+      key={key}
+      type="button"
+      onClick={onClick}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        width: "100%",
+        padding: "9px 10px",
+        border: "none",
+        borderRadius: "var(--radius-md)",
+        background: active ? "rgba(255,255,255,0.12)" : "transparent",
+        color: "var(--text)",
+        fontSize: 12,
+        textAlign: "left",
+        cursor: "pointer",
+      }}
+    >
+      <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
+        {label}
+      </span>
+      {active && (
+        <Icon name="check" size={14} strokeWidth={2} color="var(--accent)" />
+      )}
+    </button>
+  );
+
   return (
     <div style={{ position: "absolute", inset: 0, background: "#000", color: "var(--text)" }}>
       <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
@@ -349,20 +603,51 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
           src={`${chApi("/stream")}?_=${key}&ts=${srcTs}`}
           autoPlay
           playsInline
-          onClick={() => setControlsVisible(true)}
-          onPlay={() => setIsPlaying(true)}
+          onClick={() => {
+            setControlsVisible(true);
+            setOpenMenu(null);
+          }}
+          onPlay={() => {
+            setIsPlaying(true);
+            setPlaybackError(false);
+          }}
           onPause={() => { setIsPlaying(false); reportProgress(); }}
-          onEnded={() => { reportProgress(); nav("next"); }}
+          onEnded={() => nav("next")}
+          onError={(e) => {
+            if (e.currentTarget !== videoRef.current) return;
+            setPreparing(null);
+            setPlaybackError(true);
+          }}
+          onSeeked={() => {
+            lastSavedRef.current = videoRef.current?.currentTime ?? 0;
+            reportProgress();
+          }}
           onTimeUpdate={(e) => {
             const v = e.currentTarget;
             if (v.duration) setProgress(v.currentTime / v.duration);
+            if (
+              Number.isFinite(v.duration) &&
+              Math.abs(v.currentTime - lastSavedRef.current) >= 10
+            ) {
+              lastSavedRef.current = v.currentTime;
+              reportProgress();
+            }
           }}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget;
+            loadedRelRef.current = current?.rel ?? null;
+            setPreparing(null);
+            setPlaybackError(false);
             setDuration(v.duration);
-            if (current?.position_seconds) {
+            const target =
+              resumeAtRef.current ??
+              (current?.watched ? 0 : current?.position_seconds) ??
+              0;
+            resumeAtRef.current = null;
+            lastSavedRef.current = target;
+            if (target > 0 && Number.isFinite(v.duration)) {
               try {
-                v.currentTime = Math.min(current.position_seconds, v.duration - 1);
+                v.currentTime = Math.min(target, Math.max(0, v.duration - 1));
               } catch {}
             }
           }}
@@ -382,7 +667,18 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
               : {}),
             ...(effect.css as React.CSSProperties),
           }}
-        />
+        >
+          {selectedSubtitle && (
+            <track
+              key={`sub-${selectedSubtitle.ordinal}-${srcTs}`}
+              kind="subtitles"
+              src={`${chApi("/subtitles")}?track=${selectedSubtitle.ordinal}&ts=${srcTs}&episode=${encodeURIComponent(current.rel)}`}
+              srcLang={selectedSubtitle.language || "und"}
+              label={subtitleTrackLabel(selectedSubtitle)}
+              default
+            />
+          )}
+        </video>
         {effect.a4k && (
           <Anime4KCanvas
             src={`${chApi("/stream")}?_=${key}&ts=${srcTs}`}
@@ -390,6 +686,44 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
           />
         )}
         {effect.overlays}
+        {(preparing || playbackError) && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 6,
+              display: "grid",
+              placeItems: "center",
+              padding: 24,
+              textAlign: "center",
+              pointerEvents: "none",
+              background: playbackError
+                ? "rgba(0,0,0,0.72)"
+                : "rgba(0,0,0,0.38)",
+            }}
+          >
+            <div
+              style={{
+                maxWidth: 460,
+                padding: "14px 20px",
+                borderRadius: "var(--radius-md)",
+                background: "rgba(0,0,0,0.72)",
+                border: "1px solid rgba(255,255,255,0.14)",
+                fontFamily: "var(--font-mono)",
+                fontSize: 12,
+                letterSpacing: 1,
+                lineHeight: 1.6,
+                color: "var(--text)",
+              }}
+            >
+              {playbackError
+                ? "No se pudo reproducir este archivo. Revisá que ffmpeg esté instalado y que el códec de video sea compatible."
+                : preparing === "audio"
+                  ? "Preparando audio…"
+                  : "Preparando episodio…"}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Top bar with series + episode info */}
@@ -614,6 +948,88 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
             </span>
           </div>
         </div>
+
+        {(audioTracks.length > 1 || subtitleTracks.length > 0) && (
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              gap: 8,
+              marginTop: 12,
+              flexWrap: "wrap",
+            }}
+          >
+            {audioTracks.length > 1 &&
+              trackButton(
+                `AUDIO · ${selectedAudio ? audioTrackLabel(selectedAudio) : "—"}`,
+                openMenu === "audio",
+                () => setOpenMenu((menu) => (menu === "audio" ? null : "audio")),
+              )}
+            {subtitleTracks.length > 0 &&
+              trackButton(
+                `SUBS · ${
+                  selectedSubtitle ? subtitleTrackLabel(selectedSubtitle) : "Apagados"
+                }`,
+                openMenu === "subs",
+                () => setOpenMenu((menu) => (menu === "subs" ? null : "subs")),
+              )}
+          </div>
+        )}
+
+        {openMenu && (
+          <div
+            style={{
+              position: "absolute",
+              left: "50%",
+              bottom: "calc(100% + 10px)",
+              transform: "translateX(-50%)",
+              width: "min(380px, 80vw)",
+              maxHeight: "50vh",
+              overflowY: "auto",
+              padding: 6,
+              background: "color-mix(in srgb, var(--bg) 92%, transparent)",
+              border: "1px solid rgba(255,255,255,0.12)",
+              borderRadius: "var(--radius-md)",
+              boxShadow: "0 12px 40px rgba(0,0,0,0.65)",
+              backdropFilter: "blur(16px)",
+              zIndex: 20,
+            }}
+          >
+            <div
+              style={{
+                padding: "8px 10px 6px",
+                fontSize: 10,
+                letterSpacing: 1.6,
+                textTransform: "uppercase",
+                opacity: 0.45,
+              }}
+            >
+              {openMenu === "audio" ? "Pista de audio" : "Subtítulos"}
+            </div>
+            {openMenu === "audio"
+              ? audioTracks.map((track) =>
+                  menuOption(
+                    `audio-${track.ordinal}`,
+                    audioTrackLabel(track, true),
+                    selectedAudio?.ordinal === track.ordinal,
+                    () => selectAudio(track.ordinal),
+                  ),
+                )
+              : [
+                  menuOption("subs-off", "Apagados", !selectedSubtitle, () =>
+                    selectSubtitle(null),
+                  ),
+                  ...subtitleTracks.map((track) =>
+                    menuOption(
+                      `subs-${track.ordinal}`,
+                      subtitleTrackLabel(track),
+                      selectedSubtitle?.ordinal === track.ordinal,
+                      () => selectSubtitle(track.ordinal),
+                    ),
+                  ),
+                ]}
+          </div>
+        )}
       </div>
     </div>
   );
