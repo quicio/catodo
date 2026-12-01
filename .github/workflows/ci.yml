@@ -15,6 +15,14 @@ concurrency:
 jobs:
   frontend:
     name: frontend (${{ matrix.os }})
+    # El PR de release-please sólo cambia versión/manifests/locks. El build
+    # real de macOS ocurre en release.yml al publicar el tag, así que no
+    # gastamos un runner macOS (el recurso más lento) en cada actualización del
+    # PR de release.
+    if: >
+      github.event_name != 'pull_request' ||
+      !startsWith(github.head_ref, 'release-please--branches--main') ||
+      matrix.os != 'macos-15'
     strategy:
       fail-fast: false
       matrix:
@@ -39,6 +47,10 @@ jobs:
 
   rust:
     name: rust (${{ matrix.os }})
+    if: >
+      github.event_name != 'pull_request' ||
+      !startsWith(github.head_ref, 'release-please--branches--main') ||
+      matrix.os != 'macos-15'
     strategy:
       fail-fast: false
       matrix:
