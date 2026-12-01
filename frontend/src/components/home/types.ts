@@ -1,5 +1,11 @@
 import type { ReactNode } from "react";
-import type { AppState, ChannelInfo } from "../../api/client";
+import type {
+  AppState,
+  ChannelInfo,
+  WallpaperCategory,
+  WallpaperItem,
+  WallpaperSettings,
+} from "../../api/client";
 
 export type HomeComponentId =
   | "wallpaper-background"
@@ -39,9 +45,14 @@ export interface HomeSlotProps {
 
 export interface SharedHomeState {
   wallpapers: string[];
+  wallpaperItems: WallpaperItem[];
+  wallpaperCategories: WallpaperCategory[];
+  wallpaperSettings: WallpaperSettings;
+  wallpaperFallback: boolean;
   ratings: Record<string, Rating>;
   wpIndex: number;
   loadingWp: boolean;
+  importingWp: boolean;
   artistWp: string[];
   coverReady: boolean;
   showSpotifyBg: boolean;
@@ -57,7 +68,12 @@ export interface SharedHomeState {
     primary?: "lan" | "public";
   } | null;
   onRate: (id: string, r: Rating) => void;
-  requestMoreWallpapers: () => Promise<void>;
+  requestWallpapers: (categories: string[], count: number) => Promise<void>;
+  importWallpapers: (
+    path: string,
+  ) => Promise<{ imported: number; skipped: number; scanned: number }>;
+  deleteWallpaper: (file: string) => Promise<void>;
+  saveWallpaperSettings: (settings: WallpaperSettings) => Promise<void>;
   restoreWallpapers: () => void;
   toggleConfig: () => void;
   openPair: () => void;

@@ -47,6 +47,7 @@ type TabId =
   | "bibliotecas"
   | "arcade"
   | "apariencia"
+  | "fondos"
   | "detalle";
 
 const TAB_LABELS: Record<TabId, string> = {
@@ -58,13 +59,14 @@ const TAB_LABELS: Record<TabId, string> = {
   bibliotecas: "Bibliotecas",
   arcade: "Arcade",
   apariencia: "Apariencia",
+  fondos: "Fondos",
   detalle: "Detalle visual",
 };
 
 const TAB_GROUPS: { label: string; tabs: TabId[] }[] = [
   { label: "SISTEMA", tabs: ["general", "acceso"] },
   { label: "CANALES", tabs: ["canales", "flux", "iptv", "bibliotecas", "arcade"] },
-  { label: "PERSONALIZACIÓN", tabs: ["apariencia", "detalle"] },
+  { label: "PERSONALIZACIÓN", tabs: ["apariencia", "fondos", "detalle"] },
 ];
 
 const FONT_LABELS: Record<FontId, string> = {
@@ -555,8 +557,8 @@ export default function AppearanceSettings({
         </>
       )}
 
-      {/* ==== FONDO ==== */}
-      {tab === "apariencia" && <WallpaperSettings homeState={homeState} />}
+      {/* ==== FONDOS ==== */}
+      {tab === "fondos" && <WallpaperSettings homeState={homeState} />}
 
       {/* ==== MODOS ==== */}
       {tab === "apariencia" && (

@@ -15,10 +15,35 @@ export default function IdleScreensaver({ state }: Props) {
   }, []);
 
   useEffect(() => {
-    fetch("/api/wallpapers/list")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setWallpapers(d?.wallpapers || []))
-      .catch(() => {});
+    const load = () => {
+      fetch("/api/wallpapers/library")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data?.wallpapers) return;
+          const mix =
+            data.settings?.mixes?.find(
+              (candidate: { id: string }) =>
+                candidate.id === data.settings.active_mix,
+            ) ?? data.settings?.mixes?.[0];
+          const visible = data.wallpapers.filter(
+            (item: { id: string; category: string }) =>
+              data.ratings?.[item.id] !== "down",
+          );
+          const selected = mix
+            ? visible.filter((item: { category: string }) =>
+                mix.categories.includes(item.category),
+              )
+            : visible;
+          const pool = (selected.length > 0 ? selected : visible) as Array<{
+            url: string;
+          }>;
+          setWallpapers(pool.map((item) => item.url));
+        })
+        .catch(() => {});
+    };
+    load();
+    window.addEventListener("catodo:wallpapers_changed", load);
+    return () => window.removeEventListener("catodo:wallpapers_changed", load);
   }, []);
 
   useEffect(() => {

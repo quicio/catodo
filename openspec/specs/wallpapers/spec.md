@@ -21,14 +21,75 @@ Downloaded wallpapers SHALL live under `<data_dir>/wallpapers` (default `~/.loca
 - **WHEN** a filename containing path separators is requested
 - **THEN** only the basename is resolved inside the wallpaper dir, and anything outside returns 404.
 
-### Requirement: General fetch
+### Requirement: Categorized fetch
 
-`POST /api/wallpapers/fetch?n=N` SHALL download up to `n` new wallpapers from Wallhaven (dark-themed curated queries, minimum 1920x1080), skipping already-downloaded ids, and SHALL report `downloaded` and `total`.
+`POST /api/wallpapers/fetch?n=N&categories=a,b` SHALL download up to `n` new wallpapers from Wallhaven using the curated query of each requested category, with a 16:9 ratio, at least 1920x1080, and Wallhaven's general category mask (`100`). The `anime` category (`010`) SHALL only be used when explicitly requested and SHALL never be part of the default selection. Without `categories` the general categories SHALL be used. Files and content hashes already present SHALL be skipped.
 
 #### Scenario: No duplicates
 
-- **WHEN** fetch is called twice
-- **THEN** the second call does not re-download ids already present in the wallpaper dir.
+- **WHEN** fetch is called twice for the same category
+- **THEN** the second call does not download ids or content hashes already present in the library.
+
+#### Scenario: No anime by default
+
+- **WHEN** fetch is called without `categories`
+- **THEN** the downloaded files come from the general category mask and no anime wallpaper is downloaded.
+
+#### Scenario: Explicit anime category
+
+- **WHEN** the operator selects the `anime` category and requests a download
+- **THEN** Wallhaven is queried with the anime mask and the files are stored under `anime`.
+
+### Requirement: Wallpaper library and categories
+
+`GET /api/wallpapers/library` SHALL return every general wallpaper with `id`, `file`, `url`, `category`, `source` and `added_at`, plus per-category counts (including whether the category supports downloads), the persisted ratings and the wallpaper settings. Files without metadata SHALL be reported under `anteriores`; files imported by the operator SHALL live under `mias`.
+
+#### Scenario: Legacy files
+
+- **WHEN** the library contains files from before categorization and no metadata entry
+- **THEN** they are listed under `anteriores` and remain available for review or deletion.
+
+#### Scenario: Category counts
+
+- **WHEN** the library is requested
+- **THEN** each category reports how many wallpapers it contains, including categories with zero.
+
+### Requirement: Mixes and rotation settings
+
+`GET /api/wallpapers/settings` SHALL return the mixes and the active mix. `PUT /api/wallpapers/settings` SHALL validate and persist `active_mix`, `mixes` (id, name, categories) and `rotation_seconds`. A mix SHALL contain at least one known category; unknown categories and `anteriores` SHALL be discarded. The default mix SHALL contain abstracto, espacio, ciudad, tecnologia, naturaleza and minimalista, and SHALL NOT contain anime.
+
+#### Scenario: Create a mix
+
+- **WHEN** the operator saves a mix named “Noche” with categories `espacio` and `ciudad`
+- **THEN** subsequent library responses include the mix and the frontend can activate it.
+
+#### Scenario: Invalid mix
+
+- **WHEN** a mix has no valid categories
+- **THEN** it is discarded and the default mix remains available.
+
+### Requirement: Wallpaper deletion
+
+`DELETE /api/wallpapers/files/{filename}` SHALL delete a general wallpaper, its metadata entry and its rating. Source-specific `_` files SHALL NOT be deletable through this endpoint.
+
+#### Scenario: Delete an unwanted wallpaper
+
+- **WHEN** the operator deletes a wallpaper from the library
+- **THEN** the file disappears from disk, the rotation pool and the ratings store.
+
+### Requirement: Folder import
+
+`POST /api/wallpapers/import` SHALL accept a local directory path, copy up to 200 supported images recursively into `<data_dir>/wallpapers` under the `mias` category, skip symlinks, unsupported files and duplicate content hashes, and report `imported`, `skipped` and `scanned`.
+
+#### Scenario: Import own wallpapers
+
+- **WHEN** the operator picks a folder with JPEG/PNG/WebP images
+- **THEN** copies are stored with `mias-` prefixed names and appear in the `mias` category.
+
+#### Scenario: Import duplicates
+
+- **WHEN** an imported image is byte-identical to one already in the library
+- **THEN** it is skipped and no duplicate file is written.
 
 ### Requirement: Artist wallpapers
 
@@ -100,21 +161,45 @@ Concurrent downloads SHALL be capped (default 4) so a burst cannot saturate the 
 
 ### Requirement: Configuración de wallpaper en Ajustes
 
-El frontend SHALL exponer los controles de wallpaper en una pestaña `Fondo` del panel de Ajustes: preview del fondo activo, like/dislike, pedir más fondos y restaurar los descartados. El Home SHALL NOT renderizar una columna flotante de ratings; el único control flotante del Home SHALL ser el botón que abre Ajustes.
+El frontend SHALL exponer la gestión de fondos en la pestaña `Fondos` de Ajustes → Personalización: preview del fondo activo, like/dislike/eliminar, lista de mezclas con creación/edición/borrado, selección de categorías para descargar, importación de una carpeta propia, velocidad de rotación y una biblioteca filtrable con acciones por miniatura. El Home SHALL NOT renderizar una columna flotante de ratings; el único control flotante del Home SHALL ser el botón que abre Ajustes.
 
-#### Scenario: Abrir la pestaña Fondo
+#### Scenario: Abrir la pestaña Fondos
 
-- **WHEN** el usuario abre Ajustes y elige `Fondo`
-- **THEN** ve el wallpaper activo, puede marcarlo `up`/`down`, pedir más fondos y restaurar los descartados.
+- **WHEN** el usuario abre Ajustes y elige `Fondos`
+- **THEN** ve el fondo activo, las mezclas, las categorías con sus conteos y la biblioteca completa.
+
+#### Scenario: Crear una mezcla propia
+
+- **WHEN** el usuario crea “Noche” con Espacio y Ciudad nocturna
+- **THEN** la mezcla queda activa y la rotación usa sólo fondos de esas categorías.
+
+#### Scenario: Descartar y eliminar
+
+- **WHEN** el usuario marca un fondo como `down`
+- **THEN** sale de la rotación y sigue visible en la biblioteca como descartado, con la opción de restaurarlo o eliminarlo del disco.
 
 #### Scenario: Home sin ratings flotantes
 
 - **WHEN** el Home se renderiza con el layout default
 - **THEN** no aparecen pulgares flotantes sobre el fondo; sólo queda el botón de ajustes.
 
+### Requirement: Rotation avoids repeats
+
+La rotación SHALL usar una bolsa mezclada de la mezcla activa, SHALL avanzar sin repetir hasta agotar la bolsa y SHALL recordar el último fondo mostrado para no reiniciar siempre en el mismo al abrir la app. Si la mezcla activa no tiene fondos, el Home SHALL mostrar el resto de la biblioteca como fallback visible.
+
+#### Scenario: No repeat until exhausted
+
+- **WHEN** la mezcla activa tiene ocho fondos
+- **THEN** la rotación muestra los ocho antes de volver a repetir uno.
+
+#### Scenario: Restart does not reset to the first wallpaper
+
+- **WHEN** Cátodo se reinicia después de mostrar un fondo
+- **THEN** la primera rotación arranca en un fondo distinto del último mostrado.
+
 ### Requirement: Wallpaper change events
 
-When background downloads complete and the wallpaper set changes, the system SHALL publish `wallpapers_changed` with the new total so clients can refresh listings without polling.
+When background downloads or imports land and the wallpaper set changes, the system SHALL publish `wallpapers_changed` (with the new total when the batch finishes) so clients can refresh listings without polling.
 
 #### Scenario: Download lands
 

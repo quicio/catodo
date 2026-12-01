@@ -593,6 +593,26 @@ La app corre en pantalla completa, sin menú de aplicación. Para cerrarla:
 - **Ajustes → General → Salir de Cátodo** (el botón hace lo mismo).
 - `Esc` sólo sale del canal activo y vuelve al Home; no cierra la app.
 
+## Fondos
+
+Los fondos se administran desde **Ajustes → Personalización → Fondos**. Podés
+crear **mezclas** con nombre (por ejemplo “Noche” con Espacio + Ciudad nocturna),
+activar una y rotar sólo esos fondos. Las categorías disponibles son Abstracto,
+Espacio, Ciudad nocturna, Tecnología, Naturaleza, Minimalista y Anime, y cada
+mezcla elige cuáles entran.
+
+- Los “Me gusta”/“No me gusta” se guardan en el backend y sobreviven reinicios;
+  un fondo descartado sale de la rotación pero sigue en la biblioteca.
+- La rotación usa una bolsa mezclada, no repite hasta agotar la mezcla y
+  recuerda el último fondo mostrado.
+- **Descargar 8 fondos** pide imágenes 16:9 de las categorías seleccionadas.
+  Las descargas nuevas se agregan a la mezcla activa.
+- **Importar carpeta** copia tus propias imágenes a la categoría “Mías” (hasta
+  200, con deduplicación por contenido). También se agregan a la mezcla activa.
+- La biblioteca permite filtrar, marcar y **eliminar del disco** fondos
+  individuales. Los fondos viejos sin categoría aparecen como “Anteriores” para
+  revisarlos o borrarlos.
+
 ## Reposo / screensaver
 
 Cátodo detecta inactividad y se comporta como una TV: tras `idle_screensaver_seconds`
@@ -774,9 +794,13 @@ curl -X DELETE http://127.0.0.1:8767/api/plugins/netflix
 | POST   | `/api/libraries`                | Add media library (hot channel)    |
 | PATCH  | `/api/libraries/{id}`           | Edit media library (hot)           |
 | DELETE | `/api/libraries/{id}`           | Remove media library (hot)         |
-| GET    | `/api/wallpapers/list`          | Wallpaper file list                |
+| GET    | `/api/wallpapers/list`          | Wallpaper file list (legacy)       |
+| GET    | `/api/wallpapers/library`       | Items, categories, ratings, mixes  |
+| GET/PUT| `/api/wallpapers/settings`      | Mixes and rotation settings        |
+| DELETE | `/api/wallpapers/files/{name}`  | Delete a wallpaper                 |
 | GET    | `/api/wallpapers/count`         | Wallpaper count                    |
-| POST   | `/api/wallpapers/fetch?n=`      | Download new wallpapers            |
+| POST   | `/api/wallpapers/fetch?n=&categories=` | Download by category       |
+| POST   | `/api/wallpapers/import`        | Import a local folder              |
 | GET    | `/api/wallpapers/cover`         | Album cover via iTunes API         |
 | GET    | `/api/wallpapers/artist?name=`  | Artist photos (Last.fm/Reddit)     |
 | WS     | `/api/ws`                       | Live events (state snapshot on connect) |

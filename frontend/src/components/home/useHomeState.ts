@@ -1,11 +1,35 @@
-import { useCallback, useEffect, useState } from "react";
-import type { AppState } from "../../api/client";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type {
+  AppState,
+  WallpaperCategory,
+  WallpaperItem,
+  WallpaperLibrary,
+  WallpaperSettings,
+} from "../../api/client";
+import { api } from "../../api/client";
 import type { Rating, SharedHomeState } from "./types";
 
 const RATINGS_KEY = "catodo.wallpaper.ratings";
-const MIN_VISIBLE = 3;
+const LAST_KEY = "catodo.wallpaper.last";
 
-const wpId = (url: string) => url.split("/").pop()?.split(".")[0] || url;
+const FALLBACK_SETTINGS: WallpaperSettings = {
+  active_mix: "base",
+  mixes: [
+    {
+      id: "base",
+      name: "Mezcla base",
+      categories: [
+        "abstracto",
+        "espacio",
+        "ciudad",
+        "tecnologia",
+        "naturaleza",
+        "minimalista",
+      ],
+    },
+  ],
+  rotation_seconds: 12,
+};
 
 function loadRatings(): Record<string, Rating> {
   try {
@@ -15,18 +39,37 @@ function loadRatings(): Record<string, Rating> {
   }
 }
 
-function saveRatings(r: Record<string, Rating>) {
+function saveRatings(ratings: Record<string, Rating>) {
   try {
-    localStorage.setItem(RATINGS_KEY, JSON.stringify(r));
+    localStorage.setItem(RATINGS_KEY, JSON.stringify(ratings));
   } catch {}
 }
 
+function wpId(url: string) {
+  const name = url.split("/").pop()?.split("?")[0] ?? url;
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(0, dot) : name;
+}
+
+function shuffle<T>(values: T[]): T[] {
+  const next = [...values];
+  for (let index = next.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(Math.random() * (index + 1));
+    [next[index], next[swap]] = [next[swap], next[index]];
+  }
+  return next;
+}
+
+function sameIds(items: WallpaperItem[]): string {
+  return items.map((item) => item.id).join("|");
+}
+
 export function useHomeState(state: AppState): SharedHomeState {
-  // Estado compartido entre slots (ver auditoría previa).
   const [ratings, setRatings] = useState<Record<string, Rating>>(loadRatings);
-  const [wallpapers, setWallpapers] = useState<string[]>([]);
+  const [library, setLibrary] = useState<WallpaperLibrary | null>(null);
   const [wpIndex, setWpIndex] = useState(0);
   const [loadingWp, setLoadingWp] = useState(false);
+  const [importingWp, setImportingWp] = useState(false);
   const [now, setNow] = useState(new Date());
   const [showPair, setShowPair] = useState(false);
   const [pairInfo, setPairInfo] = useState<{
@@ -39,6 +82,8 @@ export function useHomeState(state: AppState): SharedHomeState {
   const [showConfig, setShowConfig] = useState(false);
   const [artistWp, setArtistWp] = useState<string[]>([]);
   const [coverReady, setCoverReady] = useState(false);
+  const orderRef = useRef<string[]>([]);
+  const migrated = useRef(false);
 
   const spotify = state.spotify;
   const showSpotifyBg = spotify?.status === "Playing";
@@ -97,119 +142,206 @@ export function useHomeState(state: AppState): SharedHomeState {
     }
   }, [spotify?.artist, spotify?.status, spotify?.title, showSpotifyBg]);
 
-  // Lista general de wallpapers (L137–139).
-  const loadList = useCallback(
-    () =>
-      fetch("/api/wallpapers/list")
-        .then((r) => r.json())
-        .then((d: { wallpapers: string[] }) => setWallpapers(d.wallpapers))
-        .catch(() => {}),
-    [],
-  );
+  const loadLibrary = useCallback(async () => {
+    const data = await api.wallpaperLibrary();
+    setLibrary(data);
+    setRatings((previous) => {
+      const merged = { ...previous, ...data.ratings };
+      saveRatings(merged);
+      return merged;
+    });
+    return data;
+  }, []);
 
   useEffect(() => {
-    loadList();
-  }, [loadList]);
+    loadLibrary().catch(() => {});
+  }, [loadLibrary]);
 
-  // Descargas en background (backend) avisan por WS → App lo re-emite como
-  // evento de window. Refrescamos la lista para que Ajustes → Fondo la vea.
+  // Descargas y cambios de configuración avisan por WS → App re-emite el evento.
   useEffect(() => {
-    const onChanged = () => loadList();
+    const onChanged = () => {
+      loadLibrary().catch(() => {});
+    };
     window.addEventListener("catodo:wallpapers_changed", onChanged);
     return () => window.removeEventListener("catodo:wallpapers_changed", onChanged);
-  }, [loadList]);
+  }, [loadLibrary]);
 
-  // Descarga explícita desde Ajustes → Fondo. El backend responde rápido y
-  // sigue bajando en background; la lista se refresca ahora y con el evento
-  // `wallpapers_changed` cuando terminen los archivos nuevos.
-  const requestMoreWallpapers = useCallback(async () => {
-    if (loadingWp) return;
-    setLoadingWp(true);
-    try {
-      await fetch("/api/wallpapers/fetch?n=4", { method: "POST" });
-      await loadList();
-    } catch {
-      // Sin red o backend caído: se mantiene la lista actual.
-    } finally {
-      setLoadingWp(false);
+  // Migración única: ratings históricos que sólo vivían en localStorage.
+  useEffect(() => {
+    if (!library || migrated.current) return;
+    migrated.current = true;
+    if (Object.keys(library.ratings).length > 0) return;
+    const local = loadRatings();
+    Object.entries(local).forEach(([id, rating]) => {
+      api.rateWallpaper(id, rating).catch(() => {});
+    });
+  }, [library]);
+
+  const settings = library?.settings ?? FALLBACK_SETTINGS;
+  const items = library?.wallpapers ?? [];
+  const categories = useMemo<WallpaperCategory[]>(
+    () => library?.categories ?? [],
+    [library],
+  );
+  const activeMix = useMemo(
+    () =>
+      settings.mixes.find((mix) => mix.id === settings.active_mix) ??
+      settings.mixes[0],
+    [settings],
+  );
+  const activeItems = useMemo(
+    () =>
+      items.filter(
+        (item) =>
+          activeMix?.categories.includes(item.category) &&
+          ratings[item.id] !== "down",
+      ),
+    [items, activeMix, ratings],
+  );
+  const fallbackItems = useMemo(
+    () => items.filter((item) => ratings[item.id] !== "down"),
+    [items, ratings],
+  );
+  const wallpaperFallback = activeItems.length === 0 && fallbackItems.length > 0;
+  const poolItems = wallpaperFallback ? fallbackItems : activeItems;
+  const wallpapers = useMemo(() => poolItems.map((item) => item.url), [poolItems]);
+  const activeKey = sameIds(poolItems);
+
+  // Nueva mezcla o cambio de ratings: rearmar el orden aleatorio y arrancar
+  // en un fondo distinto del último mostrado.
+  useEffect(() => {
+    if (poolItems.length === 0) {
+      orderRef.current = [];
+      setWpIndex(0);
+      return;
     }
-  }, [loadingWp, loadList]);
+    const order = shuffle(poolItems.map((item) => item.id));
+    let last: string | null = null;
+    try {
+      last = localStorage.getItem(LAST_KEY);
+    } catch {}
+    const start = order.find((id) => id !== last) ?? order[0];
+    orderRef.current = order;
+    const index = poolItems.findIndex((item) => item.id === start);
+    setWpIndex(index >= 0 ? index : 0);
+    try {
+      localStorage.setItem(LAST_KEY, start);
+    } catch {}
+  }, [activeKey]);
 
-  // Restaura los fondos descartados (ratings "down") sin tocar los "up".
+  // Rotación con bolsa mezclada: no repite hasta agotar la mezcla.
+  useEffect(() => {
+    if (poolItems.length === 0 && artistWp.length === 0) return;
+    const id = setInterval(() => {
+      if (showSpotifyBg && artistWp.length > 0) {
+        setWpIndex((previous) => (previous + 1) % artistWp.length);
+        return;
+      }
+      setWpIndex((previous) => {
+        if (poolItems.length === 0) return previous;
+        let order = orderRef.current;
+        if (order.length !== poolItems.length) {
+          order = shuffle(poolItems.map((item) => item.id));
+          orderRef.current = order;
+        }
+        const currentId = poolItems[previous % poolItems.length]?.id ?? "";
+        const at = order.indexOf(currentId);
+        const nextId = order[(at + 1) % order.length];
+        try {
+          localStorage.setItem(LAST_KEY, nextId);
+        } catch {}
+        const next = poolItems.findIndex((item) => item.id === nextId);
+        return next >= 0 ? next : previous;
+      });
+    }, Math.max(5, settings.rotation_seconds) * 1000);
+    return () => clearInterval(id);
+  }, [poolItems, artistWp, settings.rotation_seconds, showSpotifyBg]);
+
+  const onRate = useCallback((id: string, rating: Rating) => {
+    setRatings((previous) => {
+      const next = { ...previous };
+      if (rating === "none") delete next[id];
+      else next[id] = rating;
+      saveRatings(next);
+      return next;
+    });
+    api.rateWallpaper(id, rating).catch(() => {});
+  }, []);
+
   const restoreWallpapers = useCallback(() => {
-    setRatings((prev) => {
+    const down = Object.entries(ratings)
+      .filter(([, rating]) => rating === "down")
+      .map(([id]) => id);
+    setRatings((previous) => {
       const next = Object.fromEntries(
-        Object.entries(prev).filter(([, rating]) => rating !== "down"),
+        Object.entries(previous).filter(([, rating]) => rating !== "down"),
       ) as Record<string, Rating>;
       saveRatings(next);
       return next;
     });
-  }, []);
+    down.forEach((id) => api.rateWallpaper(id, "none").catch(() => {}));
+  }, [ratings]);
 
-  // Auto-descarga si quedan pocos visibles (L142–151).
-  useEffect(() => {
-    const visible = wallpapers.filter((u) => ratings[wpId(u)] !== "down").length;
-    if (visible < MIN_VISIBLE && !loadingWp && wallpapers.length > 0) {
+  const requestWallpapers = useCallback(
+    async (selectedCategories: string[], count: number) => {
+      if (loadingWp) return;
       setLoadingWp(true);
-      fetch("/api/wallpapers/fetch?n=4", { method: "POST" })
-        .then(() => loadList())
-        .catch(() => {})
-        .finally(() => setLoadingWp(false));
-    }
-  }, [ratings, wallpapers, loadingWp, loadList]);
-
-  // Init wpIndex al primer no-rechazado (L153–158).
-  useEffect(() => {
-    if (wallpapers.length === 0) return;
-    const idx = wallpapers.findIndex((u) => ratings[wpId(u)] !== "down");
-    setWpIndex(idx >= 0 ? idx : 0);
-  }, [wallpapers]);
-
-  // Rotación cada 12s (L160–175).
-  useEffect(() => {
-    const id = setInterval(() => {
-      setWpIndex((prev) => {
-        const activeList = showSpotifyBg && artistWp.length > 0 ? artistWp : wallpapers;
-        if (activeList.length === 0) return prev;
-        const cur = prev % activeList.length;
-        for (let step = 1; step <= activeList.length; step++) {
-          const n = (cur + step) % activeList.length;
-          if (ratings[wpId(activeList[n])] !== "down") return n;
+      const before = library?.total ?? 0;
+      try {
+        await api.fetchWallpapers(selectedCategories, count);
+        let total = before;
+        for (let attempt = 0; attempt < 10 && total <= before; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          const data = await loadLibrary();
+          total = data.total;
         }
-        return cur;
-      });
-    }, 12000);
-    return () => clearInterval(id);
-  }, [ratings, wallpapers, artistWp, showSpotifyBg]);
-
-  // rate handler (L177–205).
-  const onRate = useCallback(
-    (id: string, r: Rating) => {
-      setRatings((prev) => {
-        const next = { ...prev };
-        if (r === "none") delete next[id];
-        else next[id] = r;
-        saveRatings(next);
-        return next;
-      });
-      if (r === "down") {
-        setTimeout(() => {
-          setWpIndex((prev) => {
-            const activeList = showSpotifyBg && artistWp.length > 0 ? artistWp : wallpapers;
-            const curWp = activeList[prev % activeList.length];
-            const curId = curWp ? wpId(curWp) : null;
-            if (curId !== id) return prev;
-            for (let step = 1; step <= activeList.length; step++) {
-              const n = (prev + step) % activeList.length;
-              const nId = wpId(activeList[n]);
-              if (ratings[nId] !== "down" && nId !== id) return n;
-            }
-            return prev;
-          });
-        }, 600);
+      } catch {
+        // Sin red o backend caído: se conserva la biblioteca actual.
+      } finally {
+        setLoadingWp(false);
       }
     },
-    [showSpotifyBg, artistWp, wallpapers],
+    [library?.total, loadingWp, loadLibrary],
+  );
+
+  const importWallpapers = useCallback(
+    async (path: string) => {
+      setImportingWp(true);
+      try {
+        const result = await api.importWallpapers(path);
+        await loadLibrary();
+        return result;
+      } finally {
+        setImportingWp(false);
+      }
+    },
+    [loadLibrary],
+  );
+
+  const deleteWallpaper = useCallback(
+    async (file: string) => {
+      await api.deleteWallpaper(file);
+      await loadLibrary();
+    },
+    [loadLibrary],
+  );
+
+  const saveWallpaperSettings = useCallback(
+    async (next: WallpaperSettings) => {
+      setLibrary((previous) =>
+        previous ? { ...previous, settings: next } : previous,
+      );
+      try {
+        const saved = await api.saveWallpaperSettings(next);
+        setLibrary((previous) =>
+          previous ? { ...previous, settings: saved } : previous,
+        );
+      } catch (error) {
+        await loadLibrary().catch(() => {});
+        throw error;
+      }
+    },
+    [loadLibrary],
   );
 
   const toggleConfig = useCallback(() => setShowConfig((s) => !s), []);
@@ -219,16 +351,14 @@ export function useHomeState(state: AppState): SharedHomeState {
   }, []);
   const closePair = useCallback(() => setShowPair(false), []);
 
-  // Un atajo personalizado puede pedir "Ajustes" desde cualquier canal.
   useEffect(() => {
     const openSettings = () => setShowConfig(true);
     window.addEventListener("catodo:open-settings", openSettings);
     return () => window.removeEventListener("catodo:open-settings", openSettings);
   }, []);
 
-  // Atajo de teclado: `Shift+C` toggle config, `Esc` la cierra.
-  // Ignora inputs de texto para no pisar escritura; los sliders/checkbox no
-  // bloquean el atajo.
+  // Shift+C / Escape. Escape se maneja antes del guard de inputs para que
+  // también cierre Ajustes cuando el foco está en un campo de texto.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
@@ -258,9 +388,14 @@ export function useHomeState(state: AppState): SharedHomeState {
 
   return {
     wallpapers,
+    wallpaperItems: items,
+    wallpaperCategories: categories,
+    wallpaperSettings: settings,
+    wallpaperFallback,
     ratings,
     wpIndex,
     loadingWp,
+    importingWp,
     artistWp,
     coverReady,
     showSpotifyBg,
@@ -270,7 +405,10 @@ export function useHomeState(state: AppState): SharedHomeState {
     showPair,
     pairInfo,
     onRate,
-    requestMoreWallpapers,
+    requestWallpapers,
+    importWallpapers,
+    deleteWallpaper,
+    saveWallpaperSettings,
     restoreWallpapers,
     toggleConfig,
     openPair,

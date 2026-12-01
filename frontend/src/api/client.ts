@@ -107,6 +107,44 @@ export interface LibraryInfo {
   order?: number;
 }
 
+export interface WallpaperItem {
+  id: string;
+  file: string;
+  url: string;
+  category: string;
+  source: "wallhaven" | "local" | string;
+  added_at: number;
+}
+
+export interface WallpaperCategory {
+  id: string;
+  label: string;
+  count: number;
+  downloadable: boolean;
+}
+
+export interface WallpaperMix {
+  id: string;
+  name: string;
+  categories: string[];
+}
+
+export interface WallpaperSettings {
+  active_mix: string;
+  mixes: WallpaperMix[];
+  rotation_seconds: number;
+}
+
+export type WallpaperRating = "up" | "down" | "none";
+
+export interface WallpaperLibrary {
+  wallpapers: WallpaperItem[];
+  categories: WallpaperCategory[];
+  ratings: Record<string, WallpaperRating>;
+  settings: WallpaperSettings;
+  total: number;
+}
+
 export interface PluginInfo {
   id: string;
   name: string;
@@ -424,6 +462,32 @@ export const api = {
     request<{ ok: boolean; id: string }>(
       `/api/plugins/${id}/${enabled ? "enable" : "disable"}`,
       { method: "POST" }
+    ),
+  wallpaperLibrary: () => request<WallpaperLibrary>("/api/wallpapers/library"),
+  saveWallpaperSettings: (settings: WallpaperSettings) =>
+    request<WallpaperSettings>("/api/wallpapers/settings", {
+      method: "PUT",
+      body: JSON.stringify(settings),
+    }),
+  rateWallpaper: (id: string, rating: WallpaperRating) =>
+    request<{ id: string; rating: WallpaperRating }>("/api/wallpapers/ratings", {
+      method: "POST",
+      body: JSON.stringify({ id, rating }),
+    }),
+  fetchWallpapers: (categories: string[], n: number) =>
+    request<{ accepted: boolean; in_progress: boolean }>(
+      `/api/wallpapers/fetch?n=${n}&categories=${encodeURIComponent(categories.join(","))}`,
+      { method: "POST" }
+    ),
+  importWallpapers: (path: string) =>
+    request<{ ok: boolean; imported: number; skipped: number; scanned: number }>(
+      "/api/wallpapers/import",
+      { method: "POST", body: JSON.stringify({ path }) }
+    ),
+  deleteWallpaper: (file: string) =>
+    request<{ ok: boolean; file: string }>(
+      `/api/wallpapers/files/${encodeURIComponent(file)}`,
+      { method: "DELETE" }
     ),
   setPluginOrder: (id: string, order: number | null) =>
     request<{ ok: boolean; id: string; order: number | null }>(

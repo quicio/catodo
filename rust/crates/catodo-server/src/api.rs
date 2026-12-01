@@ -133,9 +133,18 @@ pub fn router(state: ServerState) -> Router {
         .route("/api/tunnel/stop", post(tunnel::stop))
         .route("/api/wallpapers/count", get(wallpapers::count))
         .route("/api/wallpapers/list", get(wallpapers::list))
-        .route("/api/wallpapers/files/{filename}", get(wallpapers::file))
+        .route("/api/wallpapers/library", get(wallpapers::library))
+        .route(
+            "/api/wallpapers/settings",
+            get(wallpapers::settings).put(wallpapers::put_settings),
+        )
+        .route(
+            "/api/wallpapers/files/{filename}",
+            get(wallpapers::file).delete(wallpapers::delete_file),
+        )
         .route("/api/wallpapers/artist", get(wallpapers::artist))
         .route("/api/wallpapers/fetch", post(wallpapers::fetch))
+        .route("/api/wallpapers/import", post(wallpapers::import))
         .route("/api/wallpapers/cover", get(wallpapers::cover))
         .route(
             "/api/wallpapers/ratings",
