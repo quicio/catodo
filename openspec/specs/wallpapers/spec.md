@@ -21,6 +21,20 @@ Downloaded wallpapers SHALL live under `<data_dir>/wallpapers` (default `~/.loca
 - **WHEN** a filename containing path separators is requested
 - **THEN** only the basename is resolved inside the wallpaper dir, and anything outside returns 404.
 
+### Requirement: Thumbnails
+
+`GET /api/wallpapers/thumb/{filename}` SHALL serve a cached 480×270 JPEG thumbnail generated with ffmpeg, with immutable cache headers. Thumbnail generation SHALL be capped at two concurrent processes; if ffmpeg fails the original file SHALL be served. The Settings library SHALL use thumbnails, and the Home background SHALL keep at most the current and previous full-size image layers.
+
+#### Scenario: Open the library
+
+- **WHEN** the wallpaper library renders dozens of images
+- **THEN** the grid requests thumbnail URLs and the browser does not decode every original image.
+
+#### Scenario: Rotate the background
+
+- **WHEN** the Home rotates to another wallpaper
+- **THEN** only the current and previous background layers are mounted.
+
 ### Requirement: Categorized fetch
 
 `POST /api/wallpapers/fetch?n=N&categories=a,b` SHALL download up to `n` new wallpapers from Wallhaven using the curated query of each requested category, with a 16:9 ratio, at least 1920x1080, and Wallhaven's general category mask (`100`). The `anime` category (`010`) SHALL only be used when explicitly requested and SHALL never be part of the default selection. Without `categories` the general categories SHALL be used. Files and content hashes already present SHALL be skipped.

@@ -621,7 +621,12 @@ export default function WallpaperSettings({
               const rating = ratings[item.id];
               return (
                 <figure className="wallpaper-tile" key={item.id}>
-                  <img src={item.url} alt="" loading="lazy" />
+                  <img
+                    src={item.thumb}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                  />
                   <span className="wallpaper-badge">
                     {categoryLabel(item.category, homeState)}
                   </span>

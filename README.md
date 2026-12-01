@@ -799,6 +799,7 @@ curl -X DELETE http://127.0.0.1:8767/api/plugins/netflix
 | GET    | `/api/wallpapers/library`       | Items, categories, ratings, mixes  |
 | GET/PUT| `/api/wallpapers/settings`      | Mixes and rotation settings        |
 | DELETE | `/api/wallpapers/files/{name}`  | Delete a wallpaper                 |
+| GET    | `/api/wallpapers/thumb/{name}`  | 480×270 cached thumbnail           |
 | GET    | `/api/wallpapers/count`         | Wallpaper count                    |
 | POST   | `/api/wallpapers/fetch?n=&categories=` | Download by category       |
 | POST   | `/api/wallpapers/import`        | Import a local folder              |
@@ -865,7 +866,7 @@ OpenSpec, un milestone y un commit lógico.
 
 Cátodo no usa cuentas, cookies, analítica ni telemetría. La configuración,
 bibliotecas, wallpapers, plugins y progreso viven en
-`~/.local/share/catodo/`. Las funciones online (túnel, MQTT, búsqueda de letras,
+`~/.local/share/catodo/` (incluye `wallpapers/` y `wallpaper-thumbs/`). Las funciones online (túnel, MQTT, búsqueda de letras,
 wallpapers) son opt-in y se configuran desde Ajustes o el archivo de config.
 
 Esta página del repo no usa cookies, analítica ni fuentes externas.

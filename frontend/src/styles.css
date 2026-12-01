@@ -3729,3 +3729,34 @@ button.flux-row-title {
 .flux-topbar .flux-header-right {
   gap: 8px;
 }
+
+.wallpaper-bg-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-position: center;
+  background-size: cover;
+}
+
+.wallpaper-bg-layer.entering {
+  animation: wallpaper-bg-fade 1.2s ease both;
+}
+
+.wallpaper-bg-layer.slow {
+  animation-duration: 3s;
+}
+
+@keyframes wallpaper-bg-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wallpaper-bg-layer {
+    animation: none;
+  }
+}

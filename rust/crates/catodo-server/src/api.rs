@@ -146,6 +146,7 @@ pub fn router(state: ServerState) -> Router {
             "/api/wallpapers/files/{filename}",
             get(wallpapers::file).delete(wallpapers::delete_file),
         )
+        .route("/api/wallpapers/thumb/{filename}", get(wallpapers::thumb))
         .route("/api/wallpapers/artist", get(wallpapers::artist))
         .route("/api/wallpapers/fetch", post(wallpapers::fetch))
         .route("/api/wallpapers/import", post(wallpapers::import))

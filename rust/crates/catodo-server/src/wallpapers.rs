@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::body::Body;
@@ -13,6 +14,7 @@ use axum::Json;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use tokio::process::Command;
 use tokio_util::io::ReaderStream;
 
 use crate::ServerState;
@@ -27,6 +29,9 @@ const MAX_IMPORT: usize = 200;
 const MAX_IMAGE_BYTES: usize = 40 * 1024 * 1024;
 
 static WALLPAPER_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+// Generar miniaturas con ffmpeg es barato, pero no queremos 25 procesos a la
+// vez cuando se abre la biblioteca.
+static THUMB_LIMIT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 
 #[derive(Clone, Copy)]
 struct CategoryDef {
@@ -114,6 +119,94 @@ fn default_categories() -> Vec<String> {
 
 fn wallpaper_dir(state: &ServerState) -> PathBuf {
     state.config.store().data_dir().join("wallpapers")
+}
+
+fn thumbs_dir(state: &ServerState) -> PathBuf {
+    state.config.store().data_dir().join("wallpaper-thumbs")
+}
+
+fn thumb_path(state: &ServerState, filename: &str) -> PathBuf {
+    thumbs_dir(state).join(format!("{filename}.jpg"))
+}
+
+/// Genera (y cachea) una miniatura 480x270. Devuelve `false` si ffmpeg falla;
+/// en ese caso el handler sirve el original para no romper la biblioteca.
+async fn ensure_thumb(source: &Path, target: &Path) -> bool {
+    if target.is_file() {
+        return true;
+    }
+    let Ok(_permit) = THUMB_LIMIT.acquire().await else {
+        return false;
+    };
+    if target.is_file() {
+        return true;
+    }
+    let Some(parent) = target.parent() else {
+        return false;
+    };
+    if tokio::fs::create_dir_all(parent).await.is_err() {
+        return false;
+    }
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let temp = target.with_file_name(format!(".{unique}.tmp.jpg"));
+    let mut command = Command::new(crate::iptv::resolve_binary("ffmpeg"));
+    command
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-threads",
+            "1",
+            "-i",
+        ])
+        .arg(source)
+        .args([
+            "-vf",
+            "scale=480:270:force_original_aspect_ratio=increase,crop=480:270",
+            "-frames:v",
+            "1",
+            "-q:v",
+            "4",
+        ])
+        .arg(&temp)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    let generated = matches!(
+        tokio::time::timeout(Duration::from_secs(20), command.status()).await,
+        Ok(Ok(status)) if status.success()
+    ) && temp.is_file();
+    if generated && tokio::fs::rename(&temp, target).await.is_ok() {
+        return true;
+    }
+    let _ = tokio::fs::remove_file(&temp).await;
+    false
+}
+
+async fn serve_image(path: &Path, cache_forever: bool) -> Response {
+    match tokio::fs::File::open(path).await {
+        Ok(file) => {
+            let mime = mime_guess::from_path(path)
+                .first_or_octet_stream()
+                .to_string();
+            let mut builder = Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, mime);
+            if cache_forever {
+                builder =
+                    builder.header(header::CACHE_CONTROL, "public, max-age=31536000, immutable");
+            }
+            builder
+                .body(Body::from_stream(ReaderStream::new(file)))
+                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+        }
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 fn image_files(dir: &Path) -> Vec<String> {
@@ -281,6 +374,7 @@ fn library_payload(state: &ServerState) -> Value {
                 "id": file_id(file),
                 "file": file,
                 "url": format!("/api/wallpapers/files/{file}"),
+                "thumb": format!("/api/wallpapers/thumb/{file}"),
                 "category": category,
                 "source": entry
                     .and_then(|entry| entry.get("source"))
@@ -362,18 +456,31 @@ pub async fn file(
     if !path.is_file() {
         return (StatusCode::NOT_FOUND, Json(json!({"detail": "not found"}))).into_response();
     }
-    match tokio::fs::File::open(&path).await {
-        Ok(file) => {
-            let mime = mime_guess::from_path(&path)
-                .first_or_octet_stream()
-                .to_string();
-            Response::builder()
-                .status(StatusCode::OK)
-                .header(header::CONTENT_TYPE, mime)
-                .body(Body::from_stream(ReaderStream::new(file)))
-                .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
-        }
-        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    serve_image(&path, false).await
+}
+
+pub async fn thumb(
+    State(state): State<ServerState>,
+    AxumPath(filename): AxumPath<String>,
+) -> Response {
+    let safe = Path::new(&filename)
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("");
+    if safe.is_empty() {
+        return (StatusCode::NOT_FOUND, Json(json!({"detail": "not found"}))).into_response();
+    }
+    let source = wallpaper_dir(&state).join(safe);
+    if !source.is_file() {
+        return (StatusCode::NOT_FOUND, Json(json!({"detail": "not found"}))).into_response();
+    }
+    let target = thumb_path(&state, safe);
+    if ensure_thumb(&source, &target).await {
+        serve_image(&target, true).await
+    } else {
+        // Sin ffmpeg o con un archivo raro, mejor mostrar el original que un
+        // hueco en la biblioteca.
+        serve_image(&source, false).await
     }
 }
 
@@ -399,6 +506,7 @@ pub async fn delete_file(
             Json(json!({"detail": format!("no se pudo borrar: {error}")})),
         )
     })?;
+    let _ = tokio::fs::remove_file(thumb_path(&state, safe)).await;
     let mut library = load_library(&state);
     if let Some(items) = library.get_mut("items").and_then(Value::as_object_mut) {
         items.remove(safe);

@@ -111,6 +111,7 @@ export interface WallpaperItem {
   id: string;
   file: string;
   url: string;
+  thumb: string;
   category: string;
   source: "wallhaven" | "local" | string;
   added_at: number;
