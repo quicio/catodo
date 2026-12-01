@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.19.0](https://github.com/quicio/catodo/compare/v0.18.1...v0.19.0) (2026-12-01)
+
+
+### Features
+
+* **flux:** caché de manifests, LRU y documentación ([f0f21ff](https://github.com/quicio/catodo/commit/f0f21ffa14497b3151eefbb357e67638a94db1a4))
+* **flux:** discovery, reproducción y motor BitTorrent ([88bc040](https://github.com/quicio/catodo/commit/88bc040127a3d02afe6f57cb378c96e732ba0925))
+* **flux:** inicio tipo streaming y últimos vistos ([a5691fe](https://github.com/quicio/catodo/commit/a5691febc493fb00f20cc4d4bc1f4f07c2f72369))
+* **flux:** registrar canal y gestión de fuentes ([74f8429](https://github.com/quicio/catodo/commit/74f84293366d6b7815d438cdaa711c26f9837aba))
+* **flux:** remux MKV, límites de caché y reintento ([ea2a9e8](https://github.com/quicio/catodo/commit/ea2a9e84348fffb3ac7e11e2b8ce954939fa6c5f))
+* **flux:** seek en remux, trait de motor y tokens compartidos ([9ddc0d3](https://github.com/quicio/catodo/commit/9ddc0d3a56ad2906596ba895daac49f0ede9eccf))
+* **flux:** skins compartidas y selector de audio/subtítulos ([abf9c76](https://github.com/quicio/catodo/commit/abf9c763dd6e0cdbdc813d54ee4c7aac7dd25477))
+* **wallpapers:** mezclas, categorías y biblioteca ([52e487c](https://github.com/quicio/catodo/commit/52e487cae6faa74b84c66224408924e0df22b85c))
+
+
+### Bug Fixes
+
+* **flux:** agregar streams de todas las fuentes ([47a1c81](https://github.com/quicio/catodo/commit/47a1c81c84c80dd3913723c872d44140556f0585))
+* **flux:** barra de progreso y seek en remux ([2a44a6b](https://github.com/quicio/catodo/commit/2a44a6b98b9b0ba025be206d1105fe2126929310))
+* **flux:** paginar catálogos con skip ([0124fc9](https://github.com/quicio/catodo/commit/0124fc9f186dee2aa53ea939b5ff0c139ad254b3))
+* **flux:** player integrado y transcodificación HEVC ([8fce945](https://github.com/quicio/catodo/commit/8fce945b6f8acd365de0a33efa01857f1eb202af))
+
+
+### Performance Improvements
+
+* **wallpapers:** miniaturas y fondos sin decodificar todo ([66bb314](https://github.com/quicio/catodo/commit/66bb314352748d2ba6efa7561fb268745ba83b71))
+
 ## [0.18.1](https://github.com/quicio/catodo/compare/v0.18.0...v0.18.1) (2026-12-01)
 
 
