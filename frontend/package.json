@@ -88,6 +88,11 @@
       "category": "AudioVideo",
       "syncDesktopName": true
     },
+    "deb": {
+      "recommends": [
+        "playerctl"
+      ]
+    },
     "mac": {
       "target": [
         "zip"

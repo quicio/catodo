@@ -3,6 +3,25 @@
 ## Purpose
 Documents the Spotify channel as built: it controls the desktop Spotify client over MPRIS and exposes now-playing state, an estimated playback position, and an in-memory track history.
 ## Requirements
+### Requirement: Habilitación y diagnóstico
+
+El canal SHALL respetar `spotify_enabled` (local-only, default `true`) y SHALL exponer `GET /api/spotify` con `enabled`, `available`, `reason`, `detail`, `registered` y `running`. Ajustes → Canales SHALL mostrar Spotify siempre —aunque esté deshabilitado o falte una dependencia— con un toggle que persiste `spotify_enabled`. El cambio SHALL registrarse o quitarse en caliente.
+
+#### Scenario: Falta una dependencia
+
+- **WHEN** el backend corre en Linux sin `playerctl`
+- **THEN** `/api/spotify` devuelve `available: false`, `reason: "playerctl-missing"` y un `detail` con el comando de instalación; el canal no aparece en `/api/channels` pero sí en Ajustes.
+
+#### Scenario: Instalar la dependencia con la app abierta
+
+- **WHEN** el usuario instala `playerctl` y vuelve a Ajustes → Canales
+- **THEN** el estado pasa a `available: true`, el canal se registra en caliente y aparece en el menú.
+
+#### Scenario: Deshabilitar
+
+- **WHEN** el toggle de Spotify se apaga
+- **THEN** `spotify_enabled` queda en `false` y el canal se quita del registry sin reiniciar.
+
 ### Requirement: MPRIS control
 
 The Spotify channel SHALL control the desktop Spotify client through the MPRIS DBus interface (`org.mpris.MediaPlayer2.spotify`) when DBus is available on the platform. `open()` SHALL send Play; `close()` SHALL send Pause. The channel SHALL be omitted from the channel registry on platforms where DBus is not available (macOS by default); in that case `GET /api/channels` SHALL NOT include `spotify`, and the frontend SHALL show the slot as unavailable without an error.

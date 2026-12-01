@@ -159,6 +159,17 @@ export interface IptvState {
   health?: IptvHealth;
 }
 
+export interface SpotifyStatus {
+  id: string;
+  name: string;
+  enabled: boolean;
+  available: boolean;
+  reason: string;
+  detail: string;
+  registered: boolean;
+  running: boolean;
+}
+
 export interface IptvPlaylistResult {
   ok: boolean;
   source: string;
@@ -174,6 +185,7 @@ export const api = {
   revokeDevice: (id: string) =>
     request<{ ok: boolean }>(`/api/pair/devices/${id}`, { method: "DELETE" }),
   channels: () => request<ChannelInfo[]>("/api/channels"),
+  spotifyStatus: () => request<SpotifyStatus>("/api/spotify"),
   libraries: () => request<LibraryInfo[]>("/api/libraries"),
   addLibrary: (body: {
     name: string;

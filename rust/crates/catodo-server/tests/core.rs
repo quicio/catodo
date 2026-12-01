@@ -259,6 +259,27 @@ async fn config_round_trip_and_unknown_key_filtered() {
 }
 
 #[tokio::test]
+async fn spotify_status_reports_and_toggles() {
+    let (app, _) = app().await;
+    let response = get(app.clone(), "/api/spotify").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let status = body_json(response).await;
+    assert_eq!(status["id"], "spotify");
+    assert_eq!(status["enabled"], true);
+    assert!(status["available"].is_boolean());
+    assert!(status["registered"].is_boolean());
+
+    let response = post_json(app.clone(), "/api/config", r#"{"spotify_enabled":false}"#).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let status = body_json(get(app.clone(), "/api/spotify").await).await;
+    assert_eq!(status["enabled"], false);
+    assert_eq!(status["registered"], false);
+
+    let response = post_json(app, "/api/config", r#"{"spotify_enabled":true}"#).await;
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
 async fn volume_absolute_and_relative() {
     let (app, _) = app().await;
     let response = post_json(app.clone(), "/api/volume?level=42", "").await;

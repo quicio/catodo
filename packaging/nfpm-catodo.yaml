@@ -58,6 +58,8 @@ overrides:
       - libsecret
       - mesa-libgbm
       - alsa-lib
+    recommends:
+      - playerctl
   archlinux:
     depends:
       - gtk3
@@ -74,3 +76,4 @@ overrides:
     # `recommends` en el paquete de Arch se traduce a dependencias opcionales.
     recommends:
       - "libappindicator-gtk3: icono en la bandeja del sistema"
+      - "playerctl: control de Spotify (MPRIS)"

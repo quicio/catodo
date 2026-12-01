@@ -13,7 +13,8 @@ arch=('x86_64')
 url="https://github.com/quicio/catodo"
 license=('MIT')
 depends=('gtk3' 'libnotify' 'nss' 'libxss' 'libxtst' 'xdg-utils' 'at-spi2-core' 'util-linux' 'libsecret' 'mesa' 'alsa-lib')
-optdepends=('libappindicator-gtk3: icono en la bandeja del sistema')
+optdepends=('libappindicator-gtk3: icono en la bandeja del sistema'
+            'playerctl: control de Spotify (MPRIS)')
 provides=('catodo' 'catodo-frontend')
 conflicts=('catodo' 'catodo-frontend' 'catodo-git')
 source=("Catodo-$pkgver-linux-amd64.deb::$url/releases/download/v$pkgver/Catodo-$pkgver-linux-amd64.deb"

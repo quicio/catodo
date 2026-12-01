@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -151,6 +152,119 @@ pub fn default_client() -> Option<Arc<dyn SpotifyClient>> {
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub fn default_client() -> Option<Arc<dyn SpotifyClient>> {
     None
+}
+
+/// Estado de las dependencias del canal, independiente de que Spotify esté
+/// corriendo. Lo usa Ajustes para explicar por qué el canal no está disponible.
+#[derive(Debug, Clone)]
+pub struct Availability {
+    pub available: bool,
+    pub reason: &'static str,
+    pub detail: &'static str,
+}
+
+#[cfg(target_os = "linux")]
+pub fn availability() -> Availability {
+    if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() {
+        return Availability {
+            available: false,
+            reason: "dbus-missing",
+            detail: "No hay una sesión D-Bus. Spotify necesita el bus de sesión del escritorio.",
+        };
+    }
+    if which("playerctl").is_none() {
+        return Availability {
+            available: false,
+            reason: "playerctl-missing",
+            detail: "Falta playerctl. Instalalo con el gestor de paquetes (por ejemplo `sudo pacman -S playerctl`) y volvé a intentar.",
+        };
+    }
+    Availability {
+        available: true,
+        reason: "",
+        detail: "Listo. Abrí Spotify para controlarlo.",
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn availability() -> Availability {
+    if !Path::new(SPOTIFY_APP).is_dir() {
+        return Availability {
+            available: false,
+            reason: "app-missing",
+            detail: "Instalá Spotify.app en /Applications para habilitar el canal.",
+        };
+    }
+    if which("osascript").is_none() {
+        return Availability {
+            available: false,
+            reason: "osascript-missing",
+            detail: "No encontré osascript; es parte de macOS, revisá el PATH del backend.",
+        };
+    }
+    Availability {
+        available: true,
+        reason: "",
+        detail: "Listo. Abrí Spotify para controlarlo.",
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+pub fn availability() -> Availability {
+    Availability {
+        available: false,
+        reason: "unsupported",
+        detail: "El canal Spotify sólo está soportado en Linux y macOS.",
+    }
+}
+
+/// Construye y arranca el canal Spotify si el backend puede controlarlo.
+pub fn channel(data_dir: &Path, broker: &EventBroker) -> Option<Arc<dyn Channel>> {
+    let client = default_client()?;
+    let channel = Arc::new(SpotifyChannel::new(
+        client,
+        broker.clone(),
+        data_dir.to_path_buf(),
+    ));
+    channel.start();
+    Some(channel as Arc<dyn Channel>)
+}
+
+/// Aplica `spotify_enabled` en caliente: registra o quita el canal sin
+/// reiniciar. Si las dependencias faltan, el estado de Ajustes lo explica.
+pub async fn reconcile(state: &crate::ServerState) {
+    let enabled = state
+        .config
+        .get("spotify_enabled")
+        .await
+        .as_bool()
+        .unwrap_or(true);
+    let registered = state.manager.get("spotify").await.is_some();
+    if enabled && !registered {
+        if let Some(channel) = channel(state.config.store().data_dir(), &state.broker) {
+            if state.manager.register(channel).await.is_ok() {
+                state.manager.reorder().await;
+                state
+                    .broker
+                    .publish(json!({"event": "plugins_changed", "id": "spotify"}));
+            }
+        }
+    } else if !enabled && registered {
+        let was_current = state.manager.current().await.as_deref() == Some("spotify");
+        if let Some(channel) = state.manager.get("spotify").await {
+            channel.shutdown().await;
+        }
+        state.manager.unregister("spotify").await;
+        state.manager.reorder().await;
+        state
+            .broker
+            .publish(json!({"event": "plugins_changed", "id": "spotify"}));
+        if was_current {
+            state
+                .broker
+                .publish(json!({"event": "channel_changed", "channel_id": null}));
+        }
+    }
 }
 
 impl MacSpotifyClient {
@@ -308,6 +422,7 @@ pub struct SpotifyChannel {
     last_status: Mutex<String>,
     track_id: Mutex<Option<String>>,
     position: Mutex<(f64, Instant)>,
+    stopped: AtomicBool,
 }
 
 impl SpotifyChannel {
@@ -332,13 +447,14 @@ impl SpotifyChannel {
             last_status: Mutex::new("Stopped".to_string()),
             track_id: Mutex::new(None),
             position: Mutex::new((0.0, Instant::now())),
+            stopped: AtomicBool::new(false),
         }
     }
 
     pub fn start(self: &Arc<Self>) {
         let this = self.clone();
         tokio::spawn(async move {
-            loop {
+            while !this.stopped.load(Ordering::SeqCst) {
                 let _ = this.refresh(true).await;
                 tokio::time::sleep(Duration::from_secs(1)).await;
             }
@@ -475,6 +591,10 @@ impl Channel for SpotifyChannel {
 
     async fn close(&self) -> anyhow::Result<()> {
         Ok(())
+    }
+
+    async fn shutdown(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
     }
 
     async fn state(&self) -> anyhow::Result<Value> {

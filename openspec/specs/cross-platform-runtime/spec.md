@@ -66,7 +66,7 @@ El sistema SHALL NOT requerir Python, pip, PyGObject, uv ni un venv para correr,
 
 #### Scenario: Canal Spotify sin MPRIS
 - **WHEN** el backend arranca en Linux sin `playerctl` o sin DBus session bus
-- **THEN** el canal Spotify se omite del registry y el resto de la API sigue funcionando.
+- **THEN** el canal Spotify se omite del registry, `/api/spotify` reporta `available: false` con el motivo, Ajustes lo muestra con su toggle y el resto de la API sigue funcionando.
 
 ### Requirement: Scripts de bootstrap portables
 
@@ -82,12 +82,20 @@ Los scripts `install.sh`, `run-dev.sh`, `run-prod.sh`, `build.sh` y `scripts/_li
 
 ### Requirement: Decisión de Spotify por plataforma
 
-El backend SHALL registrar el canal Spotify solo cuando el `SpotifyClient` por defecto reporta disponibilidad. En macOS SHALL requerir `Spotify.app` instalada y `osascript`; en Linux SHALL requerir `playerctl` y `DBUS_SESSION_BUS_ADDRESS`. Si no está disponible SHALL omitir el canal, loggear una vez y no incluirlo en `GET /api/channels`.
+El backend SHALL registrar el canal Spotify solo cuando `spotify_enabled` sea verdadero y el `SpotifyClient` por defecto reporte disponibilidad. En macOS SHALL requerir `Spotify.app` instalada y `osascript`; en Linux SHALL requerir `playerctl` y `DBUS_SESSION_BUS_ADDRESS`. Si no está disponible SHALL omitir el canal del registry, loggear una vez y exponer el motivo en `GET /api/spotify`. Ajustes → Canales SHALL mostrar Spotify siempre, incluso deshabilitado o sin dependencias, con un toggle que persiste `spotify_enabled`. Al cambiar el flag (o al detectar la dependencia en un refresh de Ajustes) el canal SHALL registrarse o quitarse en caliente, sin reiniciar.
 
 #### Scenario: Arranque en macOS sin Spotify.app
 - **WHEN** el backend arranca en macOS sin `/Applications/Spotify.app`
-- **THEN** `GET /api/channels` no incluye `spotify` y el frontend no muestra un error.
+- **THEN** `GET /api/channels` no incluye `spotify`, `/api/spotify` explica que falta la app y Ajustes no muestra un error fatal.
 
 #### Scenario: Arranque en Linux con MPRIS
-- **WHEN** el backend arranca en Linux con `playerctl` y session bus
+- **WHEN** el backend arranca en Linux con `playerctl`, session bus y `spotify_enabled` en `true`
 - **THEN** `GET /api/channels` incluye `spotify` y sus comandos se enrutan a `playerctl -p spotify`.
+
+#### Scenario: Habilitar desde Ajustes sin reiniciar
+- **WHEN** el usuario instala `playerctl` con la app abierta y vuelve a Ajustes → Canales
+- **THEN** `/api/spotify` reporta `available: true`, el canal se registra y aparece en el menú sin reiniciar.
+
+#### Scenario: Deshabilitar Spotify
+- **WHEN** el usuario apaga el toggle de Spotify
+- **THEN** `spotify_enabled` queda en `false`, el canal se quita del registry y si era el canal actual la app vuelve al Home.

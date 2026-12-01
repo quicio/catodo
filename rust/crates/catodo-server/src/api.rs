@@ -22,8 +22,8 @@ use tower_http::trace::TraceLayer;
 use crate::config::KEYS;
 use crate::ServerState;
 use crate::{
-    arcade, cast, iptv_playlist, libraries, lyrics, modes, mouse, pair, plugins, tunnel, voice,
-    wallpapers, ws,
+    arcade, cast, iptv_playlist, libraries, lyrics, modes, mouse, pair, plugins, spotify, tunnel,
+    voice, wallpapers, ws,
 };
 
 type ApiError = (StatusCode, Json<Value>);
@@ -50,6 +50,7 @@ pub fn router(state: ServerState) -> Router {
         .route("/api/state", get(state_handler))
         .route("/api/activity", post(activity))
         .route("/api/channels", get(list_channels))
+        .route("/api/spotify", get(spotify_status))
         .route("/api/channels/next", post(next_channel))
         .route("/api/channels/previous", post(previous_channel))
         .route("/api/channels/{channel_id}/open", post(open_channel))
@@ -174,6 +175,40 @@ async fn activity() -> Json<Value> {
 
 async fn list_channels(State(state): State<ServerState>) -> Json<Value> {
     Json(serde_json::to_value(state.manager.list().await).unwrap_or(Value::Null))
+}
+
+async fn spotify_status(State(state): State<ServerState>) -> Json<Value> {
+    // Si el usuario instaló la dependencia con la app abierta, el próximo
+    // refresh de Ajustes registra el canal sin reiniciar.
+    spotify::reconcile(&state).await;
+    let enabled = state
+        .config
+        .get("spotify_enabled")
+        .await
+        .as_bool()
+        .unwrap_or(true);
+    let availability = spotify::availability();
+    let channel = state.manager.get("spotify").await;
+    let registered = channel.is_some();
+    let running = match channel {
+        Some(channel) => channel
+            .state()
+            .await
+            .ok()
+            .and_then(|value| value.get("available").and_then(Value::as_bool))
+            .unwrap_or(false),
+        None => false,
+    };
+    Json(json!({
+        "id": "spotify",
+        "name": "Spotify",
+        "enabled": enabled,
+        "available": availability.available,
+        "reason": availability.reason,
+        "detail": availability.detail,
+        "registered": registered,
+        "running": running,
+    }))
 }
 
 async fn open_channel(
@@ -564,6 +599,9 @@ async fn set_config(
                 "value": url,
             }));
         }
+    }
+    if object.contains_key("spotify_enabled") {
+        spotify::reconcile(&state).await;
     }
     let mut values = state.config.all().await;
     for (key, value) in plugins::channel_url_values(&state).await {

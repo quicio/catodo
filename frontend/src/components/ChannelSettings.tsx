@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { api, type ChannelInfo, type PluginInfo } from "../api/client";
+import {
+  api,
+  type ChannelInfo,
+  type PluginInfo,
+  type SpotifyStatus,
+} from "../api/client";
 
 const sectionLabel: CSSProperties = {
   fontSize: 10,
@@ -66,21 +71,25 @@ export default function ChannelSettings() {
   const [plugins, setPlugins] = useState<PluginInfo[]>([]);
   const [catalog, setCatalog] = useState<PluginInfo[]>([]);
   const [channels, setChannels] = useState<ChannelInfo[]>([]);
+  const [spotify, setSpotify] = useState<SpotifyStatus | null>(null);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const [installed, catalogEntries, available, cfg] = await Promise.all([
-        api.plugins(),
-        api.catalog(),
-        api.channels(),
-        api.config(),
-      ]);
+      const [installed, catalogEntries, available, cfg, spotifyStatus] =
+        await Promise.all([
+          api.plugins(),
+          api.catalog(),
+          api.channels(),
+          api.config(),
+          api.spotifyStatus(),
+        ]);
       setPlugins(installed);
       setCatalog(catalogEntries);
       setChannels(available);
+      setSpotify(spotifyStatus);
       const nextUrls: Record<string, string> = {};
       for (const channel of available) {
         if (channel.type === "web") {
@@ -149,6 +158,11 @@ export default function ChannelSettings() {
         order: channel?.order ?? plugin.order ?? 9999,
       });
     }
+    // Spotify es nativo: si está deshabilitado (o falta una dependencia) no
+    // aparece en /api/channels, pero igual debe poder configurarse acá.
+    if (!list.some((row) => row.id === "spotify")) {
+      list.push({ id: "spotify", name: "Spotify", type: "media", order: 0 });
+    }
     return list.sort(
       (left, right) =>
         left.order - right.order || left.name.localeCompare(right.name),
@@ -187,6 +201,8 @@ export default function ChannelSettings() {
     const order = delta < 0 ? neighbor.order - 1 : neighbor.order + 1;
     run(`move-${id}`, () => api.setPluginOrder(id, order));
   };
+
+  const spotifyEnabled = spotify?.enabled ?? true;
 
   return (
     <div>
@@ -307,7 +323,46 @@ export default function ChannelSettings() {
                   </button>
                 </>
               )}
+              {row.id === "spotify" && (
+                <button
+                  type="button"
+                  style={actionStyle}
+                  disabled={busy !== null}
+                  onClick={() =>
+                    run("toggle-spotify", () =>
+                      api.setConfig({ spotify_enabled: !spotifyEnabled }),
+                    )
+                  }
+                >
+                  {spotifyEnabled ? "Deshabilitar" : "Habilitar"}
+                </button>
+              )}
             </div>
+
+            {row.id === "spotify" && (
+              <div
+                style={{
+                  fontSize: 10,
+                  lineHeight: 1.5,
+                  fontFamily: "var(--font-mono)",
+                  color: !spotifyEnabled
+                    ? "var(--text-dim)"
+                    : spotify?.available
+                      ? "var(--text-dim)"
+                      : "var(--danger)",
+                }}
+              >
+                {!spotify
+                  ? "No se pudo leer el estado del canal."
+                  : !spotifyEnabled
+                    ? "Deshabilitado. Activalo para controlar Spotify."
+                    : !spotify.available
+                      ? `No disponible: ${spotify.detail}`
+                      : spotify.running
+                        ? "Conectado con Spotify."
+                        : "Listo. Abrí Spotify para controlarlo."}
+              </div>
+            )}
 
             {row.type === "web" && !isNative && (
               <div style={{ display: "flex", gap: 6 }}>

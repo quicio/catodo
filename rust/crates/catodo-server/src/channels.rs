@@ -16,7 +16,7 @@ use crate::config::RuntimeConfig;
 use crate::events::EventBroker;
 use crate::iptv::IptvChannel;
 use crate::media::build_media_channels;
-use crate::spotify::{default_client, SpotifyChannel};
+use crate::spotify;
 
 /// Último frame crudo listo para dibujar (RGB565 tight-packed).
 #[derive(Clone)]
@@ -55,6 +55,9 @@ pub trait Channel: Send + Sync {
     async fn current_stream(&self) -> Option<PathBuf> {
         None
     }
+
+    /// Detiene tareas internas antes de desregistrar el canal.
+    async fn shutdown(&self) {}
 
     /// Fuente en vivo (pipe). El canal es dueño del proceso; el caller sólo lee.
     async fn live_stream(&self) -> Option<LiveStream> {
@@ -363,14 +366,23 @@ pub async fn build_default_channels(
     enabled: &HashSet<String>,
 ) -> Vec<Arc<dyn Channel>> {
     let mut channels: Vec<Arc<dyn Channel>> = Vec::new();
-    if let Some(client) = default_client() {
-        let spotify = Arc::new(SpotifyChannel::new(
-            client,
-            broker.clone(),
-            data_dir.to_path_buf(),
-        ));
-        spotify.start();
-        channels.push(spotify);
+    let spotify_enabled = config
+        .get("spotify_enabled")
+        .await
+        .as_bool()
+        .unwrap_or(true);
+    if spotify_enabled {
+        match spotify::channel(data_dir, broker) {
+            Some(channel) => channels.push(channel),
+            None => {
+                let status = spotify::availability();
+                tracing::info!(
+                    reason = status.reason,
+                    detail = status.detail,
+                    "Spotify channel unavailable"
+                );
+            }
+        }
     }
     channels.extend(build_media_channels(config, broker, data_dir).await);
     channels.push(Arc::new(IptvChannel::new(config.clone(), broker.clone())));
