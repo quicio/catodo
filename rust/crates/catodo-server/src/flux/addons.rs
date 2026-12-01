@@ -211,6 +211,99 @@ pub async fn search_sources(
     (items, errors)
 }
 
+pub fn supports_resource(source: &FluxSource, resource_name: &str, kind: &str, id: &str) -> bool {
+    let Some(resource) = source
+        .manifest
+        .resources
+        .iter()
+        .find(|resource| resource.name.eq_ignore_ascii_case(resource_name))
+    else {
+        return false;
+    };
+    if !resource.types.is_empty() && !resource.types.iter().any(|value| value == kind) {
+        return false;
+    }
+    if !resource.id_prefixes.is_empty()
+        && !resource
+            .id_prefixes
+            .iter()
+            .any(|prefix| id.starts_with(prefix))
+    {
+        return false;
+    }
+    true
+}
+
+pub async fn fetch_all_streams(
+    service: &FluxService,
+    kind: &str,
+    video_id: &str,
+) -> (Vec<FluxStream>, Vec<String>) {
+    let mut streams = Vec::new();
+    let mut errors = Vec::new();
+    for source in service.enabled_sources() {
+        if !supports_resource(&source, "stream", kind, video_id) {
+            continue;
+        }
+        match fetch_streams(service, &source, kind, video_id).await {
+            Ok(mut found) => streams.append(&mut found),
+            Err(error) => errors.push(format!("{}: {error}", source.manifest.name)),
+        }
+    }
+    (streams, errors)
+}
+
+pub async fn fetch_all_subtitles(
+    service: &FluxService,
+    kind: &str,
+    video_id: &str,
+) -> (Vec<FluxSubtitle>, Vec<String>) {
+    let mut subtitles = Vec::new();
+    let mut errors = Vec::new();
+    for source in service.enabled_sources() {
+        if !supports_resource(&source, "subtitles", kind, video_id) {
+            continue;
+        }
+        match fetch_subtitles(service, &source, kind, video_id).await {
+            Ok(mut found) => subtitles.append(&mut found),
+            Err(error) => errors.push(format!("{}: {error}", source.manifest.name)),
+        }
+    }
+    (subtitles, errors)
+}
+
+pub async fn fetch_meta_any(service: &FluxService, kind: &str, id: &str) -> Result<FluxMeta> {
+    let mut errors = Vec::new();
+    for source in service.enabled_sources() {
+        if !supports_resource(&source, "meta", kind, id) {
+            continue;
+        }
+        match fetch_meta(service, &source, kind, id).await {
+            Ok(meta) => return Ok(meta),
+            Err(error) => errors.push(format!("{}: {error}", source.manifest.name)),
+        }
+    }
+    if errors.is_empty() {
+        bail!("ninguna fuente provee metadata para {id}");
+    }
+    bail!("{}", errors.join(" · "))
+}
+
+pub fn meta_from_item(item: &CatalogItem) -> FluxMeta {
+    FluxMeta {
+        addon_id: item.addon_id.clone(),
+        addon_name: item.addon_name.clone(),
+        kind: item.kind.clone(),
+        id: item.id.clone(),
+        name: item.name.clone(),
+        poster: item.poster.clone(),
+        background: item.background.clone(),
+        description: item.description.clone(),
+        release_info: item.release_info.clone(),
+        videos: Vec::new(),
+    }
+}
+
 pub async fn fetch_meta(
     service: &FluxService,
     source: &FluxSource,
@@ -754,6 +847,39 @@ mod tests {
         assert!(fetch_json(&service, &format!("{base}/invalid.json"))
             .await
             .is_err());
+    }
+
+    #[test]
+    fn matches_resources_by_type_and_id_prefix() {
+        let source = FluxSource {
+            id: "stream-only".into(),
+            url: "https://a.test/manifest.json".into(),
+            base_url: "https://a.test".into(),
+            manifest: FluxManifest {
+                id: "stream-only".into(),
+                name: "Stream only".into(),
+                version: None,
+                description: None,
+                logo: None,
+                types: vec!["movie".into(), "series".into()],
+                resources: vec![crate::flux::sources::FluxResource {
+                    name: "stream".into(),
+                    types: vec!["movie".into()],
+                    id_prefixes: vec!["tt".into()],
+                }],
+                catalogs: vec![],
+                id_prefixes: vec![],
+                behavior_hints: json!({}),
+            },
+            enabled: true,
+            order: 0,
+            health: SourceHealth::healthy(0),
+            added_at: 0,
+        };
+        assert!(supports_resource(&source, "stream", "movie", "tt123"));
+        assert!(!supports_resource(&source, "stream", "series", "tt123"));
+        assert!(!supports_resource(&source, "stream", "movie", "custom:1"));
+        assert!(!supports_resource(&source, "catalog", "movie", "tt123"));
     }
 
     #[test]

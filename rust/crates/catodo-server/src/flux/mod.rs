@@ -228,6 +228,14 @@ impl FluxChannel {
             .service
             .source(source_id)
             .ok_or_else(|| anyhow::anyhow!("fuente desconocida"))?;
+        let item = {
+            let session = self.session.lock().await;
+            session
+                .items
+                .iter()
+                .find(|item| item.id == id && item.kind == kind)
+                .cloned()
+        };
         {
             let mut session = self.session.lock().await;
             session.stage = "meta".to_string();
@@ -239,27 +247,49 @@ impl FluxChannel {
             session.streams.clear();
             session.subtitles.clear();
         }
-        let (meta, streams, subtitles) = tokio::join!(
-            addons::fetch_meta(&self.service, &source, kind, id),
-            addons::fetch_streams(&self.service, &source, kind, id),
-            addons::fetch_subtitles(&self.service, &source, kind, id),
-        );
+
+        let meta_result = if addons::supports_resource(&source, "meta", kind, id) {
+            addons::fetch_meta(&self.service, &source, kind, id).await
+        } else {
+            addons::fetch_meta_any(&self.service, kind, id).await
+        };
+        let (streams, stream_errors) = addons::fetch_all_streams(&self.service, kind, id).await;
+        let (subtitles, subtitle_errors) =
+            addons::fetch_all_subtitles(&self.service, kind, id).await;
+        let mut errors = Vec::new();
+        let meta = match meta_result {
+            Ok(meta) => Some(meta),
+            Err(error) => {
+                if let Some(item) = &item {
+                    Some(addons::meta_from_item(item))
+                } else {
+                    errors.push(format!("metadata: {error}"));
+                    None
+                }
+            }
+        };
+        let series_without_episodes = meta
+            .as_ref()
+            .map(|meta| meta.kind == "series" && meta.videos.is_empty())
+            .unwrap_or(false);
+        if streams.is_empty() && !stream_errors.is_empty() {
+            errors.extend(stream_errors);
+        }
+        if streams.is_empty() && subtitle_errors.is_empty() {
+            errors.push("no se encontraron fuentes para este título".to_string());
+        }
+        if series_without_episodes {
+            errors.push(
+                "esta fuente sólo aporta catálogo; para series necesitás una fuente de metadata como Cinemeta"
+                    .to_string(),
+            );
+        }
         let mut session = self.session.lock().await;
         session.loading = None;
-        let stream_list = streams.unwrap_or_default();
-        let subtitle_list = subtitles.unwrap_or_default();
-        match meta {
-            Ok(meta) => {
-                session.meta = Some(meta);
-                session.streams = stream_list;
-                session.subtitles = subtitle_list;
-            }
-            Err(error) => {
-                session.streams = stream_list;
-                session.subtitles = subtitle_list;
-                session.error = Some(error.to_string());
-            }
-        }
+        session.meta = meta;
+        session.streams = streams;
+        session.subtitles = subtitles;
+        session.error = (!errors.is_empty()).then(|| errors.join(" · "));
         Ok(())
     }
 
@@ -277,10 +307,6 @@ impl FluxChannel {
             .get("id")
             .and_then(Value::as_str)
             .ok_or_else(|| anyhow::anyhow!("falta id"))?;
-        let source = self
-            .service
-            .source(source_id)
-            .ok_or_else(|| anyhow::anyhow!("fuente desconocida"))?;
         {
             let mut session = self.session.lock().await;
             session.loading = Some("streams".to_string());
@@ -293,22 +319,22 @@ impl FluxChannel {
                 .unwrap_or(video_id);
             session.progress_key = Some(progress_key(source_id, kind, meta_id, video_id));
         }
-        let (streams, subtitles) = tokio::join!(
-            addons::fetch_streams(&self.service, &source, kind, video_id),
-            addons::fetch_subtitles(&self.service, &source, kind, video_id),
-        );
+        let (streams, stream_errors) =
+            addons::fetch_all_streams(&self.service, kind, video_id).await;
+        let (subtitles, subtitle_errors) =
+            addons::fetch_all_subtitles(&self.service, kind, video_id).await;
         let mut session = self.session.lock().await;
         session.loading = None;
-        match streams {
-            Ok(streams) => session.streams = streams,
-            Err(error) => {
-                session.streams.clear();
-                session.error = Some(error.to_string());
-            }
+        session.streams = streams;
+        session.subtitles = subtitles;
+        let mut errors = Vec::new();
+        if session.streams.is_empty() && !stream_errors.is_empty() {
+            errors.extend(stream_errors);
         }
-        if let Ok(subtitles) = subtitles {
-            session.subtitles = subtitles;
+        if session.streams.is_empty() && subtitle_errors.is_empty() {
+            errors.push("no se encontraron fuentes para este episodio".to_string());
         }
+        session.error = (!errors.is_empty()).then(|| errors.join(" · "));
         Ok(())
     }
 

@@ -59,6 +59,16 @@ Campos de stream contemplados: `url`, `infoHash`, `fileIdx`, `sources`,
 Los addons son endpoints HTTP/JSON no confiables: no se ejecuta código, no se
 instalan paquetes y las respuestas tienen timeout y límite de tamaño.
 
+Las fuentes de **stream** se consultan en **todas las fuentes habilitadas** que
+declaren `stream` para el tipo e `idPrefixes` del título, no sólo en el addon que
+aportó la ficha. Así funcionan los addons stream-only como Torrentio junto a
+catálogos como Streaming Catalogs.
+
+Si el addon del catálogo no provee `meta`, Flux busca metadata en otra fuente
+habilitada. Si no hay ninguna, sintetiza la ficha con los datos del catálogo
+(nombre, poster, descripción) y sigue mostrando los streams; para series hace
+falta una fuente de metadata como Cinemeta para listar episodios.
+
 ## Estado del canal
 
 `GET /api/channels/flux/state` devuelve, entre otros:
