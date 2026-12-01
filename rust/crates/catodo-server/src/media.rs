@@ -219,16 +219,32 @@ fn is_native_container(path: &Path) -> bool {
 }
 
 async fn probe_local(ffprobe: &str, path: &Path) -> Option<MediaProbe> {
-    let output = Command::new(ffprobe)
-        .args(["-v", "error", "-print_format", "json", "-show_streams"])
-        .arg(path)
-        .output()
-        .await
-        .ok()?;
-    if !output.status.success() {
-        return None;
+    // Un spawn puede fallar transitoriamente (EAGAIN/ETXTBSY) en máquinas
+    // cargadas o tests en paralelo. Reintentamos una vez antes de degradar.
+    for attempt in 0..2 {
+        if let Ok(output) = Command::new(ffprobe)
+            .args(["-v", "error", "-print_format", "json", "-show_streams"])
+            .arg(path)
+            .output()
+            .await
+        {
+            if output.status.success() {
+                if let Ok(parsed) = serde_json::from_slice::<Value>(&output.stdout) {
+                    if let Some(probe) = parse_probe(&parsed) {
+                        return Some(probe);
+                    }
+                }
+            }
+        }
+        if attempt == 0 {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
     }
-    let parsed: Value = serde_json::from_slice(&output.stdout).ok()?;
+    None
+}
+
+/// Extrae video/audio/subtítulos del JSON de `ffprobe -show_streams`.
+fn parse_probe(parsed: &Value) -> Option<MediaProbe> {
     let mut probe = MediaProbe::default();
     let mut subtitle_ordinal = 0;
     for stream in parsed["streams"].as_array()? {
@@ -1094,10 +1110,14 @@ mod tests {
     use super::*;
 
     fn workdir(tag: &str) -> PathBuf {
+        // Contador además del reloj: en tests paralelos dos llamadas pueden
+        // caer en el mismo nanosegundo y compartir directorio.
+        static SEQ: AtomicU64 = AtomicU64::new(0);
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
-            .as_nanos();
+            .as_nanos()
+            ^ u128::from(SEQ.fetch_add(1, Ordering::SeqCst));
         let dir = std::env::temp_dir().join(format!("catodo-media-{tag}-{unique}"));
         std::fs::create_dir_all(&dir).unwrap();
         dir
@@ -1237,30 +1257,23 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    #[tokio::test]
-    async fn probe_reads_audio_and_only_text_subtitles() {
-        let dir = workdir("probe");
-        let source = dir.join("Ep 1.mkv");
-        std::fs::write(&source, b"matroska").unwrap();
-        let ffprobe = dir.join("ffprobe-fake");
-        std::fs::write(
-            &ffprobe,
-            "#!/bin/sh\necho '{\"streams\":[\
-             {\"codec_type\":\"video\",\"codec_name\":\"h264\",\"pix_fmt\":\"yuv420p\"},\
-             {\"codec_type\":\"audio\",\"codec_name\":\"ac3\",\"channels\":6,\"tags\":{\"language\":\"spa\",\"title\":\"Latino\"}},\
-             {\"codec_type\":\"audio\",\"codec_name\":\"aac\",\"channels\":2,\"tags\":{\"language\":\"jpn\"}},\
-             {\"codec_type\":\"subtitle\",\"codec_name\":\"hdmv_pgs_subtitle\",\"tags\":{\"language\":\"spa\"}},\
-             {\"codec_type\":\"subtitle\",\"codec_name\":\"ass\",\"tags\":{\"language\":\"spa\",\"title\":\"Full\"},\"disposition\":{\"forced\":0}}\
-             ]}'\n",
-        )
-        .unwrap();
-        let mut perms = std::fs::metadata(&ffprobe).unwrap().permissions();
-        std::os::unix::fs::PermissionsExt::set_mode(&mut perms, 0o755);
-        std::fs::set_permissions(&ffprobe, perms).unwrap();
-
-        let probe = probe_local(ffprobe.to_str().unwrap(), &source)
-            .await
-            .expect("probe");
+    #[test]
+    fn parse_probe_reads_audio_and_only_text_subtitles() {
+        let parsed = json!({
+            "streams": [
+                {"codec_type": "video", "codec_name": "h264", "pix_fmt": "yuv420p"},
+                {"codec_type": "audio", "codec_name": "ac3", "channels": 6,
+                 "tags": {"language": "spa", "title": "Latino"}},
+                {"codec_type": "audio", "codec_name": "aac", "channels": 2,
+                 "tags": {"language": "jpn"}},
+                {"codec_type": "subtitle", "codec_name": "hdmv_pgs_subtitle",
+                 "tags": {"language": "spa"}},
+                {"codec_type": "subtitle", "codec_name": "ass",
+                 "tags": {"language": "spa", "title": "Full"},
+                 "disposition": {"forced": 0}}
+            ]
+        });
+        let probe = parse_probe(&parsed).expect("probe");
         assert_eq!(probe.audio.len(), 2);
         assert_eq!(probe.audio[0].language.as_deref(), Some("spa"));
         assert_eq!(probe.audio[0].channels, Some(6));
@@ -1270,7 +1283,6 @@ mod tests {
         // El ordinal real sigue siendo 1: la PGS anterior ocupa el 0.
         assert_eq!(probe.subtitles[0].ordinal, 1);
         assert_eq!(probe.subtitles[0].label(), "SPA · Full");
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[tokio::test]
