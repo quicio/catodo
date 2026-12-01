@@ -57,7 +57,10 @@ En esta máquina (macOS arm64) se desarrolla el target Linux (`systemd/`,
   `/api/plugins/catalog`. Instalar registra el canal sin reiniciar, desinstalar
   lo quita y el orden se puede overridear por plugin. La URL de cada canal web
   se ajusta con `channel_<id>_url` (local-only). El arranque registra sólo
-  plugins instalados y habilitados.
+  plugins instalados y habilitados. Spotify es nativo: `spotify_enabled`
+  (local-only) y `GET /api/spotify`; Ajustes → Canales lo muestra siempre con
+  toggle y el motivo si falta `playerctl`/Spotify.app. Se registra o quita en
+  caliente, sin reiniciar.
 - Canales de emisión: `libraries` define canales de medios con nombre, carpeta,
   modo `series`/`movies`/`collections`, icono, color y orden (CRUD en
   Ajustes → Emisión, local-only; la carpeta se elige con el diálogo nativo).
@@ -67,8 +70,10 @@ En esta máquina (macOS arm64) se desarrolla el target Linux (`systemd/`,
   canal) y subtítulos de texto convertidos a WebVTT; el progreso se guarda
   también al cambiar de canal.
 - Atajos: `Tab` menú vertical, `Alt+C` + número para salto
-  arbitrario, y combos personalizados en Ajustes → Atajos. Persisten en
-  `channel_jump_combo`/`shortcuts`; los webviews reenvían Alt+tecla y dígitos.
+  arbitrario, `Shift+C` abre Ajustes desde cualquier canal (los webviews lo
+  reenvían si el foco no está en un input), y combos personalizados en
+  Ajustes → Atajos. Persisten en `channel_jump_combo`/`shortcuts`; los webviews
+  reenvían Alt+tecla y dígitos.
 - Los remotos se listan sin token y se revocan desde Ajustes
   (`GET/DELETE /api/pair/devices`, local-only). Los tokens vencen a los 30 días
   por defecto (`pair_token_ttl_days`; `0` = sin vencimiento) y los vencidos se
@@ -77,6 +82,9 @@ En esta máquina (macOS arm64) se desarrolla el target Linux (`systemd/`,
   `linux/x86_64`.
 - Video crudo RGB565 + audio PCM por WebSocket, con H.264 como fallback
   (ADR-0009).
+- Webviews Linux ocultan E-AC3/AC-3 en la detección de codecs: Electron no trae
+  decodificador Dolby y Disney+ fallaba con error 83 al elegir E-AC3; así usa
+  AAC. Sitios que sólo ofrezcan Dolby quedan sin audio.
 
 Los releases hasta `v0.12.0` están publicados con artefactos macOS (versionado +
 alias estable `Catodo-mac-arm64.zip`), Linux (AppImage, deb, rpm,

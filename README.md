@@ -36,7 +36,7 @@ El sitio vive en `site/` y se publica con GitHub Pages desde `main`.
 
 ### Canales
 
-- **Spotify** — Desktop Spotify controlado por MPRIS, con now-playing y letras sincronizadas.
+- **Spotify** — Desktop Spotify controlado por MPRIS, con now-playing y letras sincronizadas. En Linux requiere `playerctl` y una sesión D-Bus; si falta la dependencia, aparece igual en Ajustes → Canales con el motivo y el toggle para habilitarlo. Después de instalarla (`sudo pacman -S playerctl`, `sudo apt install playerctl`, etc.) alcanza con volver a Ajustes para que se registre sin reiniciar.
 - **YouTube** — YouTube TV en un webview (plugin bundled, user-agent Android TV).
 - **Arcade** — Biblioteca local con player libretro embebido y marcos CRT.
 - **IPTV** — TV en vivo por M3U/M3U8 con zapping. La lista se carga desde Ajustes → IPTV, subiendo un archivo o indicando una URL/ruta. Al abrir el canal se verifican los streams y los caídos se ocultan del listado y del zapping (toggle `CAÍDOS` para verlos).
@@ -270,6 +270,7 @@ publicados.
 
 - `Tab` — abre/cierra el menú vertical de canales
 - `Alt+C` + número — salto directo a cualquier canal (ej. `Alt+C`, `1`, `1` → canal 11); Enter o espera corta
+- `Shift+C` — abre/cierra Ajustes desde el Home o desde cualquier canal (incluidos los webviews)
 - `+` / `-` / `ArrowUp` / `ArrowDown` — volumen (las flechas no aplican en IPTV)
 - `F11` — pantalla completa
 - `Esc` — salir de pantalla completa / volver al Home
@@ -305,6 +306,13 @@ o por API.
 - **Progreso/resume** aislado por canal: se guarda al pausar, cada ~10 s, al
   buscar y al cambiar de canal o volver al Home. La lista muestra `▶ mm:ss`
   para retomar y `✓` en los episodios vistos.
+- **Controles:** layout de media player con título arriba a la izquierda, barra
+  inferior ancha (tiempo/progreso, volumen, transporte y utilidades) y panel
+  lateral `Audio` / `Subtítulos` / `Velocidad`. Incluye `0.5×–2×`, `CC`,
+  `AUDIO`, pantalla completa, PiP y salida al Home. La barra y el título se
+  ocultan juntos; en resoluciones chicas se compacta y esconde FULL/PiP. Tiene
+  cinco skins (`Obsidian` por defecto, `Cristal`, `Minimal`, `Cine`, `Neón`) que
+  se eligen desde `SKIN` y se recuerdan en el navegador.
 - No hay un canal Anime built-in: si querés Anime, creá un canal apuntando a
   `~/Anime`. `anime_dir` queda como clave legacy sin efecto.
 
@@ -727,6 +735,7 @@ curl -X DELETE http://127.0.0.1:8767/api/plugins/netflix
 | ------ | ------------------------------- | ---------------------------------- |
 | GET    | `/api/health`                   | Liveness probe                     |
 | GET    | `/api/channels`                 | List registered channels           |
+| GET    | `/api/spotify`                  | Spotify status (enabled/deps)      |
 | GET    | `/api/state`                    | Global state                       |
 | GET    | `/api/channels/{id}/state`      | Per-channel state                  |
 | POST   | `/api/channels/{id}/open`       | Switch to a channel                |
@@ -736,6 +745,7 @@ curl -X DELETE http://127.0.0.1:8767/api/plugins/netflix
 | POST   | `/api/channels/previous`        | Previous channel (cyclic)          |
 | GET    | `/api/channels/{id}/episodes`   | Channel episodes (emisión)         |
 | GET    | `/api/channels/{id}/stream`     | Episode file stream (emisión)      |
+| GET    | `/api/channels/{id}/subtitles`  | Episode subtitles as WebVTT        |
 | GET    | `/api/channels/{id}/boxart`     | Boxart image (Arcade)              |
 | GET    | `/api/channels/{id}/history`    | Channel history (Spotify)          |
 | POST   | `/api/volume?level=N\|+\|-`     | Set/adjust volume                  |
@@ -803,6 +813,10 @@ sitio vive en [`site/`](site/).
 - **DRM**: los proveedores con Widevine (Movistar, Max, Netflix, Disney+, etc.)
   dependen del runtime ECS y de lo que permita cada cuenta; no hay garantía de
   reproducción.
+- **Audio Dolby en Linux**: Electron no incluye decodificador E-AC3/AC-3. Los
+  webviews reportan Dolby como no soportado para que el sitio elija AAC; sin
+  eso Disney+ fallaba con código 83 al seleccionar E-AC3. Si un proveedor sólo
+  ofrece Dolby, no habrá audio.
 - **Plataformas**: hay builds de macOS arm64 y Linux x86_64; no hay Windows ni
   macOS Intel publicados.
 - **Remoto**: la administración sensible (rutas, túneles, tokens, emuladores)
