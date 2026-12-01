@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.18.0](https://github.com/quicio/catodo/compare/v0.17.0...v0.18.0) (2026-12-01)
+
+
+### Features
+
+* **emission:** audio, subtítulos y progreso persistente ([a8fd638](https://github.com/quicio/catodo/commit/a8fd63863864572fe3bd8fbd28c08a564ff325cf))
+* **emission:** audio, subtítulos y progreso persistente ([ec55210](https://github.com/quicio/catodo/commit/ec5521040f5a0905d8425899d6d99d933bb3d53c))
+* **media:** layout de reproductor con panel lateral y skins ([393d46f](https://github.com/quicio/catodo/commit/393d46f001d832e2ed0623ecdc10a05b02bf4f1e))
+* **spotify:** habilitar y diagnosticar desde Ajustes ([9c0fc03](https://github.com/quicio/catodo/commit/9c0fc039d9471baccb77b0b4ab8219fbc23ae72b))
+
+
+### Bug Fixes
+
+* **dev:** reciclar backend con cualquier cambio en rust/ ([92beec6](https://github.com/quicio/catodo/commit/92beec60c90bf47396c7096a6b41b981594a2ee6))
+* **kiosk:** Disney+ en Linux y Ajustes con Shift+C ([791ba17](https://github.com/quicio/catodo/commit/791ba17ab50c0cffb36b4f114768b4bc1b6822c9))
+* **media:** reintentar ffprobe y estabilizar tests ([f6232e7](https://github.com/quicio/catodo/commit/f6232e76b87210c99de8cf96876e875ae4a45a2b))
+
 ## [0.17.0](https://github.com/quicio/catodo/compare/v0.16.3...v0.17.0) (2026-11-26)
 
 
