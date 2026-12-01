@@ -21,8 +21,7 @@ jobs:
     # PR de release.
     if: >
       github.event_name != 'pull_request' ||
-      !startsWith(github.head_ref, 'release-please--branches--main') ||
-      matrix.os != 'macos-15'
+      !startsWith(github.head_ref, 'release-please--branches--main')
     strategy:
       fail-fast: false
       matrix:
@@ -49,8 +48,7 @@ jobs:
     name: rust (${{ matrix.os }})
     if: >
       github.event_name != 'pull_request' ||
-      !startsWith(github.head_ref, 'release-please--branches--main') ||
-      matrix.os != 'macos-15'
+      !startsWith(github.head_ref, 'release-please--branches--main')
     strategy:
       fail-fast: false
       matrix:
