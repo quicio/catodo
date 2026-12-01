@@ -2460,3 +2460,24 @@ html[data-glow="on"] .vol-hud {
     flex-wrap: wrap;
   }
 }
+
+.flux-player-error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  gap: 16px;
+  align-content: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  color: var(--text);
+  z-index: 5;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: center;
+}
+
+.flux-player-error div {
+  display: flex;
+  gap: 10px;
+}

@@ -50,6 +50,28 @@ async fn main() -> anyhow::Result<()> {
         .as_u64()
         .unwrap_or(60) as usize;
     state.flux.torrent.set_peer_limit(max_peers);
+    if let Some(cache_dir) = state
+        .config
+        .get("flux_cache_dir")
+        .await
+        .as_str()
+        .filter(|value| !value.trim().is_empty())
+    {
+        state
+            .flux
+            .torrent
+            .set_cache_dir(std::path::PathBuf::from(cache_dir))
+            .await;
+    }
+    let cache_max_gb = state
+        .config
+        .get("flux_cache_max_gb")
+        .await
+        .as_f64()
+        .unwrap_or(20.0)
+        .ceil()
+        .max(1.0) as u64;
+    state.flux.torrent.set_cache_max_gb(cache_max_gb);
     catodo_server::plugins::seed_bundled(&state).await;
     catodo_server::mqtt::start(&state).await;
 

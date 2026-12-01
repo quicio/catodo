@@ -163,15 +163,61 @@ pub async fn stream(
     let Some(handle) = state.flux.resolve_stream_handle(token).await else {
         return error_response(StatusCode::NOT_FOUND, "handle inválido o expirado");
     };
+    let raw = query.get("raw").map(|value| value == "1").unwrap_or(false);
     match handle.kind.as_str() {
-        "direct" => direct_stream(&state, handle, &headers).await,
-        "hls" => hls_stream(handle).await,
-        "torrent" => torrent_stream(&state, handle, &headers).await,
+        "direct" => {
+            if is_native_url(&handle.url) {
+                direct_stream(&state, handle, &headers).await
+            } else {
+                remux_stream(handle.url, handle.headers).await
+            }
+        }
+        "hls" => remux_stream(handle.url, handle.headers).await,
+        "torrent" => {
+            if raw || is_native_name(handle.file_name.as_deref()) {
+                torrent_raw_stream(&state, handle, &headers).await
+            } else {
+                let Some(host) = headers
+                    .get(header::HOST)
+                    .and_then(|value| value.to_str().ok())
+                else {
+                    return error_response(StatusCode::INTERNAL_SERVER_ERROR, "falta Host");
+                };
+                let raw_url =
+                    format!("http://{host}/api/channels/flux/stream?handle={token}&raw=1");
+                remux_stream(raw_url, Vec::new()).await
+            }
+        }
         kind => error_response(
             StatusCode::BAD_REQUEST,
             format!("stream kind '{kind}' todavía no está disponible"),
         ),
     }
+}
+
+fn is_native_url(value: &str) -> bool {
+    url::Url::parse(value)
+        .ok()
+        .and_then(|url| {
+            std::path::Path::new(url.path())
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .map(str::to_ascii_lowercase)
+        })
+        .map(|extension| matches!(extension.as_str(), "mp4" | "m4v" | "webm"))
+        .unwrap_or(true)
+}
+
+fn is_native_name(value: Option<&str>) -> bool {
+    value
+        .and_then(|name| {
+            std::path::Path::new(name)
+                .extension()
+                .and_then(|ext| ext.to_str())
+        })
+        .map(str::to_ascii_lowercase)
+        .map(|extension| matches!(extension.as_str(), "mp4" | "m4v" | "webm"))
+        .unwrap_or(true)
 }
 
 async fn direct_stream(
@@ -218,24 +264,22 @@ async fn direct_stream(
         })
 }
 
-async fn hls_stream(handle: super::sources::StreamHandle) -> Response {
-    let header_block = if handle.headers.is_empty() {
+async fn remux_stream(url: String, headers: Vec<(String, String)>) -> Response {
+    let header_block = if headers.is_empty() {
         None
     } else {
         Some(
-            handle
-                .headers
+            headers
                 .iter()
                 .map(|(name, value)| format!("{name}: {value}\r\n"))
                 .collect::<String>(),
         )
     };
     let ffprobe = crate::iptv::resolve_binary("ffprobe");
-    let codecs =
-        crate::iptv::probe_source(&ffprobe, &handle.url, &header_block, Duration::from_secs(6))
-            .await
-            .unwrap_or_default();
-    let args = crate::iptv::ffmpeg_args(&handle.url, &header_block, &codecs);
+    let codecs = crate::iptv::probe_source(&ffprobe, &url, &header_block, Duration::from_secs(6))
+        .await
+        .unwrap_or_default();
+    let args = crate::iptv::ffmpeg_args(&url, &header_block, &codecs);
     let ffmpeg = crate::iptv::resolve_binary("ffmpeg");
     let mut child = match Command::new(ffmpeg)
         .args(&args)
@@ -263,7 +307,7 @@ async fn hls_stream(handle: super::sources::StreamHandle) -> Response {
             use tokio::io::{AsyncBufReadExt, BufReader};
             let mut lines = BufReader::new(stderr).lines();
             while let Ok(Some(line)) = lines.next_line().await {
-                tracing::warn!(%line, "flux hls ffmpeg");
+                tracing::warn!(%line, "flux remux ffmpeg");
             }
         });
     }
@@ -283,7 +327,7 @@ async fn hls_stream(handle: super::sources::StreamHandle) -> Response {
         })
 }
 
-async fn torrent_stream(
+async fn torrent_raw_stream(
     state: &ServerState,
     handle: super::sources::StreamHandle,
     headers: &HeaderMap,

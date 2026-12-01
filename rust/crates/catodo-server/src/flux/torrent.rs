@@ -4,7 +4,7 @@
 //! active at a time; stopping it deletes its partial files.
 
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +16,7 @@ use librqbit::{
 use serde::Serialize;
 use serde_json::{json, Value};
 use tokio::io::{AsyncRead, AsyncSeek};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, RwLock};
 
 const VIDEO_EXTS: &[&str] = &["mp4", "m4v", "mkv", "webm", "avi", "mov"];
 const METADATA_TIMEOUT: Duration = Duration::from_secs(45);
@@ -37,7 +37,8 @@ struct ActiveTorrent {
 }
 
 pub struct TorrentEngine {
-    cache_dir: PathBuf,
+    cache_dir: RwLock<PathBuf>,
+    cache_max_bytes: AtomicU64,
     session: Mutex<Option<Arc<Session>>>,
     active: Mutex<Option<ActiveTorrent>>,
     peer_limit: AtomicUsize,
@@ -46,7 +47,8 @@ pub struct TorrentEngine {
 impl TorrentEngine {
     pub fn new(data_dir: impl Into<PathBuf>) -> Self {
         Self {
-            cache_dir: data_dir.into().join("flux-cache").join("torrents"),
+            cache_dir: RwLock::new(data_dir.into().join("flux-cache").join("torrents")),
+            cache_max_bytes: AtomicU64::new(20 * 1024 * 1024 * 1024),
             session: Mutex::new(None),
             active: Mutex::new(None),
             peer_limit: AtomicUsize::new(60),
@@ -59,15 +61,44 @@ impl TorrentEngine {
         }
     }
 
+    pub fn set_cache_max_gb(&self, gigabytes: u64) {
+        if gigabytes > 0 {
+            self.cache_max_bytes
+                .store(gigabytes * 1024 * 1024 * 1024, Ordering::Relaxed);
+        }
+    }
+
+    pub async fn set_cache_dir(&self, path: PathBuf) {
+        if !path.as_os_str().is_empty() {
+            *self.cache_dir.write().await = path;
+        }
+    }
+
+    async fn enforce_cache_limit(&self) {
+        let dir = self.cache_dir.read().await.clone();
+        let limit = self.cache_max_bytes.load(Ordering::Relaxed);
+        if limit == 0 || dir_size(&dir) <= limit {
+            return;
+        }
+        tracing::warn!(
+            cache = %dir.display(),
+            limit,
+            "flux: cache sobre el límite, limpiando torrents inactivos"
+        );
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+        let _ = tokio::fs::create_dir_all(&dir).await;
+    }
+
     async fn session(&self) -> Result<Arc<Session>> {
         let mut slot = self.session.lock().await;
         if let Some(session) = slot.as_ref() {
             return Ok(session.clone());
         }
-        tokio::fs::create_dir_all(&self.cache_dir)
+        let cache_dir = self.cache_dir.read().await.clone();
+        tokio::fs::create_dir_all(&cache_dir)
             .await
             .context("no se pudo crear el cache de Flux")?;
-        let session = Session::new(self.cache_dir.clone()).await?;
+        let session = Session::new(cache_dir).await?;
         *slot = Some(session.clone());
         Ok(session)
     }
@@ -98,6 +129,7 @@ impl TorrentEngine {
             bail!("el magnet debe empezar con magnet:?");
         }
         self.stop().await;
+        self.enforce_cache_limit().await;
         let session = self.session().await?;
         let requested = file_idx
             .map(|index| usize::try_from(index).map_err(|_| anyhow::anyhow!("fileIdx inválido")))
@@ -294,6 +326,23 @@ fn validate_path(path: &Path) -> Result<()> {
         bail!("el torrent contiene una ruta insegura");
     }
     Ok(())
+}
+
+fn dir_size(path: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|entry| {
+            let path = entry.path();
+            if path.is_dir() {
+                dir_size(&path)
+            } else {
+                entry.metadata().map(|metadata| metadata.len()).unwrap_or(0)
+            }
+        })
+        .sum()
 }
 
 #[cfg(test)]

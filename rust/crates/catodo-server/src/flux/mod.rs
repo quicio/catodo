@@ -53,6 +53,8 @@ struct FluxSession {
     selected_subtitle: Option<usize>,
     playback: Option<PlaybackState>,
     progress_key: Option<String>,
+    last_stream: Option<usize>,
+    last_magnet: Option<String>,
     error: Option<String>,
     loading: Option<String>,
 }
@@ -298,7 +300,9 @@ impl FluxChannel {
             .and_then(Value::as_u64)
             .ok_or_else(|| anyhow::anyhow!("falta index"))? as usize;
         let stream = {
-            let session = self.session.lock().await;
+            let mut session = self.session.lock().await;
+            session.last_stream = Some(index);
+            session.last_magnet = None;
             session
                 .streams
                 .get(index)
@@ -394,9 +398,31 @@ impl FluxChannel {
             kind: "torrent".to_string(),
         });
         session.progress_key = Some(key);
+        session.last_magnet = Some(magnet.to_string());
+        session.last_stream = None;
         session.stage = "playing".to_string();
         session.error = None;
+        drop(session);
+        self.start_stats_loop().await;
         Ok(())
+    }
+
+    async fn retry(&self) -> anyhow::Result<()> {
+        let (stream, magnet) = {
+            let session = self.session.lock().await;
+            (session.last_stream, session.last_magnet.clone())
+        };
+        if let Some(magnet) = magnet {
+            let mut args = Map::new();
+            args.insert("magnet".to_string(), Value::String(magnet));
+            return self.play_magnet(&args).await;
+        }
+        if let Some(index) = stream {
+            let mut args = Map::new();
+            args.insert("index".to_string(), json!(index));
+            return self.select_stream(&args).await;
+        }
+        anyhow::bail!("no hay una fuente para reintentar")
     }
 
     async fn progress(&self, args: &Map<String, Value>) -> anyhow::Result<()> {
@@ -536,6 +562,7 @@ impl Channel for FluxChannel {
             "select_video" => self.select_video(&args).await,
             "select_stream" => self.select_stream(&args).await,
             "play_magnet" => self.play_magnet(&args).await,
+            "retry" => self.retry().await,
             "progress" => self.progress(&args).await,
             "select_subtitle" => {
                 let mut session = self.session.lock().await;

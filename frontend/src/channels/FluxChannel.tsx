@@ -39,12 +39,15 @@ function kindLabel(kind: FluxStream["kind"]): string {
 function Player({
   state,
   onStop,
+  onRetry,
   onSubtitle,
 }: {
   state: FluxState;
   onStop: () => void;
+  onRetry: () => void;
   onSubtitle: (index: number) => void;
 }) {
+  const [failed, setFailed] = useState(false);
   const playback = state.playback;
   if (!playback) return null;
   const selected = state.selected_subtitle ?? -1;
@@ -97,6 +100,7 @@ function Player({
         onEnded={(event) => {
           saveProgress(event.currentTarget, true).finally(onStop);
         }}
+        onError={() => setFailed(true)}
       >
         {state.subtitles.map((subtitle, index) => (
           <track
@@ -109,6 +113,19 @@ function Player({
           />
         ))}
       </video>
+      {failed && (
+        <div className="flux-player-error" role="alert">
+          <span>No se pudo reproducir esta fuente.</span>
+          <div>
+            <button type="button" className="flux-button primary" onClick={onRetry}>
+              Reintentar
+            </button>
+            <button type="button" className="flux-button" onClick={onStop}>
+              Volver
+            </button>
+          </div>
+        </div>
+      )}
       <div className="flux-player-bottom">
         {torrent && (
           <span className="flux-torrent-stats">
@@ -470,8 +487,10 @@ export default function FluxChannel() {
   if (state?.stage === "playing" && state.playback) {
     return (
       <Player
+        key={state.playback.handle}
         state={state}
         onStop={() => run("stop", "stop")}
+        onRetry={() => run("retry", "retry")}
         onSubtitle={selectSubtitle}
       />
     );

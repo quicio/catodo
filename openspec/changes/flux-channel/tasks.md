@@ -38,13 +38,13 @@
 - [x] 4.5 Implementar el stream de lectura con priorización de piezas y `Range`/seek sobre la sesión real; verificar con seeder local o fake de streaming que el arranque ocurre antes de completar.
 - [x] 4.6 Implementar métricas de peers, velocidades, progreso, bytes, salud y buffer con throttle; verificar que se publican eventos y que al parar quedan en cero.
 - [ ] 4.7 Implementar límite de caché, LRU, chequeo de espacio y evicción de torrents inactivos; verificar con tests de límite alcanzado y disco lleno simulado.
-- [ ] 4.8 Configurar DHT/trackers, desactivar UPnP y seeding permanente, y acotar conexiones/torrents activos; verificar con tests de configuración y cierre de playback.
+- [x] 4.8 Configurar DHT/trackers, desactivar UPnP y seeding permanente, y acotar conexiones/torrents activos; verificar con tests de configuración y cierre de playback.
 - [x] 4.9 Documentar límites, privacidad/DHT y política de seed; verificar que las notas coinciden con la configuración implementada.
 
 ## 5. Canal Flux backend
 
 - [x] 5.1 Registrar `FluxChannel` en `build_default_channels()` con id `flux`, nombre, tipo, icono y orden; verificar que `/api/channels` lo incluye y que abrirlo sin fuentes responde rápido.
-- [ ] 5.2 Implementar la máquina de estados y comandos (`search`, `open_meta`, `back`, `select_stream`, `play_magnet`, `stop`, `retry`, `select_subtitle`); verificar transiciones y errores por addon/torrent.
+- [x] 5.2 Implementar la máquina de estados y comandos (`search`, `open_meta`, `back`, `select_stream`, `play_magnet`, `stop`, `retry`, `select_subtitle`); verificar transiciones y errores por addon/torrent.
 - [x] 5.3 Implementar el registro de handles opacos con expiración e invalidación al cambiar selección/cerrar; verificar handle válido, expirado, tampered y URL cruda rechazada.
 - [x] 5.4 Implementar `GET /api/channels/flux/stream` con `Range`, seek, estados retryables y errores `404`/`409`; verificar `206`, `Content-Range` y que no se hace fetch de URLs arbitrarias.
 - [x] 5.5 Implementar `flux_progress.json` por addon/tipo/meta/video con guardado en pausa/seek/cierre/periódico, watched al 95% y límite de entradas; verificar resume y cap.
@@ -59,10 +59,10 @@
 - [x] 6.3 Implementar onboarding, lista de fuentes y entrada de magnet manual; verificar visualmente con cero fuentes, fuente válida y magnet inválido.
 - [x] 6.4 Implementar catálogos, búsqueda, ficha, episodios y lista de fuentes; verificar con el addon falso y estados vacío/degradado.
 - [x] 6.5 Implementar la sección Fuentes en Ajustes (alta, test, toggle, orden, borrado y límites); verificar typecheck y persistencia tras recargar.
-- [ ] 6.6 Implementar buffering, peers, progreso, errores, retry y back durante la reproducción; verificar con un torrent de fixture y un stream directo.
+- [x] 6.6 Implementar buffering, peers, progreso, errores, retry y back durante la reproducción; verificar con un torrent de fixture y un stream directo.
 - [ ] 6.7 Extraer `PlayerChrome`/skins/formatos de `MediaChannel` de forma behavior-preserving y usarlo en Flux; verificar typecheck y regresión visual de Media a 1280×720 y 854×480.
 - [x] 6.8 Integrar subtítulos, progreso y resume en el player de Flux; verificar selección de pista, reanudación y marcado de visto.
-- [ ] 6.9 Revisar tema, iconos, foco y navegación con gamepad en Flux; verificar que no hay colores/fuentes hardcodeados y que el foco es visible.
+- [x] 6.9 Revisar tema, iconos, foco y navegación con gamepad en Flux; verificar que no hay colores/fuentes hardcodeados y que el foco es visible.
 
 ## 7. Integración y hardening
 
