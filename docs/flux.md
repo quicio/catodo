@@ -120,6 +120,12 @@ está en el header de Flux y también actualiza la preferencia global. Si se
 cambia desde Media, Flux se actualiza por el evento
 `catodo:media-skin-changed`.
 
+## Player integrado
+
+Flux no usa los controles nativos del `<video>`: renderiza un overlay propio con
+el mismo lenguaje visual que Media (skins, barra inferior, progreso, volumen,
+transporte, panel lateral Audio/Subtítulos/Velocidad, auto-hide y buffering).
+
 ## Handles y stream
 
 El estado entrega un **handle opaco** en `playback.handle`. El frontend nunca
@@ -127,7 +133,9 @@ recibe la URL real ni el info hash.
 
 `GET /api/channels/flux/stream?handle=...`
 
-- HTTP nativo (MP4/WebM/M4V): proxy con `Range`/`206`.
+- HTTP nativo (MP4/WebM/M4V): proxy con `Range`/`206` si el codec es
+  reproducible por Chromium. Los contenedores nativos con HEVC/AC-3/DTS se
+  remuxean/transcodifican a H.264/AAC.
 - HTTP MKV/AVI/MOV: ffmpeg a fMP4.
 - HLS: ffmpeg a fMP4.
 - Torrent nativo: `FileStream` de `librqbit` con `Range`.

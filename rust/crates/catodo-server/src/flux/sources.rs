@@ -122,6 +122,7 @@ pub struct StreamHandle {
     pub torrent_len: Option<u64>,
     pub file_name: Option<String>,
     pub audio_track: Option<usize>,
+    pub native_playable: Option<bool>,
     created_at: Instant,
 }
 
@@ -263,6 +264,7 @@ impl FluxService {
             torrent_len: None,
             file_name: None,
             audio_track: None,
+            native_playable: None,
             created_at: Instant::now(),
         };
         self.handles.lock().await.insert(token.clone(), handle);
@@ -284,6 +286,7 @@ impl FluxService {
             torrent_len: Some(file_len),
             file_name: Some(file_name),
             audio_track: None,
+            native_playable: None,
             created_at: Instant::now(),
         };
         self.handles.lock().await.insert(token.clone(), handle);
@@ -293,6 +296,12 @@ impl FluxService {
     pub async fn set_stream_audio(&self, token: &str, index: Option<usize>) {
         if let Some(handle) = self.handles.lock().await.get_mut(token) {
             handle.audio_track = index;
+        }
+    }
+
+    pub async fn set_stream_playable(&self, token: &str, playable: bool) {
+        if let Some(handle) = self.handles.lock().await.get_mut(token) {
+            handle.native_playable = Some(playable);
         }
     }
 

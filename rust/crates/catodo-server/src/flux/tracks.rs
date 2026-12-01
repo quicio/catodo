@@ -30,8 +30,18 @@ pub struct SubtitleTrackInfo {
 
 #[derive(Debug, Clone, Serialize, Default)]
 pub struct MediaTracks {
+    pub duration: Option<f64>,
+    pub video: Option<String>,
     pub audio: Vec<AudioTrackInfo>,
     pub subtitles: Vec<SubtitleTrackInfo>,
+}
+
+pub(crate) fn is_browser_video(codec: Option<&str>) -> bool {
+    matches!(codec, Some("h264" | "vp8" | "vp9" | "av1"))
+}
+
+pub(crate) fn is_browser_audio(codec: Option<&str>) -> bool {
+    matches!(codec, Some("aac" | "mp3" | "opus" | "vorbis" | "flac"))
 }
 
 pub async fn probe_tracks(url: &str, headers: &[(String, String)]) -> Result<MediaTracks> {
@@ -76,6 +86,9 @@ pub async fn probe_tracks(url: &str, headers: &[(String, String)]) -> Result<Med
         };
         let codec = string_field(&stream, "codec_name");
         match stream.get("codec_type").and_then(Value::as_str) {
+            Some("video") if tracks.video.is_none() => {
+                tracks.video = codec;
+            }
             Some("audio") => tracks.audio.push(AudioTrackInfo {
                 index,
                 codec,
@@ -135,6 +148,18 @@ fn is_text_codec(codec: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn browser_codec_support_is_explicit() {
+        assert!(is_browser_video(Some("h264")));
+        assert!(is_browser_video(Some("vp9")));
+        assert!(!is_browser_video(Some("hevc")));
+        assert!(!is_browser_video(Some("mpeg2video")));
+        assert!(is_browser_audio(Some("aac")));
+        assert!(is_browser_audio(Some("opus")));
+        assert!(!is_browser_audio(Some("ac3")));
+        assert!(!is_browser_audio(Some("dts")));
+    }
 
     #[test]
     fn only_text_subtitles_are_reported() {

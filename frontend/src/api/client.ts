@@ -289,6 +289,7 @@ export interface FluxSubtitleTrack {
 }
 
 export interface FluxTracks {
+  duration?: number;
   audio: FluxAudioTrack[];
   subtitles: FluxSubtitleTrack[];
 }

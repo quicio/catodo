@@ -47,6 +47,19 @@ function audioLabel(track: FluxAudioTrack): string {
   return parts.join(" · ");
 }
 
+const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+function formatTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
+    : `${minutes}:${String(secs).padStart(2, "0")}`;
+}
+
 function Player({
   state,
   onStop,
@@ -61,7 +74,19 @@ function Player({
   const [failed, setFailed] = useState(false);
   const [tracks, setTracks] = useState<FluxTracks | null>(null);
   const [subtitleSelection, setSubtitleSelection] = useState("off");
+  const [panel, setPanel] = useState<"audio" | "subs" | "speed" | null>(null);
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(1);
+  const [muted, setMuted] = useState(false);
+  const [rate, setRate] = useState(1);
+  const [buffering, setBuffering] = useState(true);
+  const [seekDraft, setSeekDraft] = useState<number | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const lastSaved = useRef(0);
+  const hideTimer = useRef<number | null>(null);
   const playback = state.playback;
   const { skin } = useMediaSkin();
   if (!playback) return null;
@@ -70,8 +95,6 @@ function Player({
   const peers = torrent?.stats.live?.snapshot?.peer_stats?.live ?? 0;
   const remux = Boolean(playback.remux);
   const [startAt, setStartAt] = useState(remux ? state.resume_seconds : 0);
-  const mountedAt = useRef(Date.now());
-  const lastSaved = useRef(0);
 
   useEffect(() => {
     let alive = true;
@@ -98,12 +121,18 @@ function Player({
       src: `/api/channels/flux/embedded-subtitle?handle=${encodeURIComponent(
         playback.handle
       )}&index=${subtitle.index}`,
-      label: [subtitle.language?.toUpperCase(), subtitle.title]
-        .filter(Boolean)
-        .join(" · ") || "Subtítulo",
+      label:
+        [subtitle.language?.toUpperCase(), subtitle.title].filter(Boolean).join(" · ") ||
+        "Subtítulo",
       lang: subtitle.language || "und",
     })),
   ];
+
+  const totalDuration = remux
+    ? tracks?.duration ?? startAt + duration
+    : duration || tracks?.duration || 0;
+  const absoluteTime = remux ? startAt + currentTime : currentTime;
+  const shownTime = seekDraft ?? absoluteTime;
 
   useEffect(() => {
     const video = videoRef.current;
@@ -115,6 +144,34 @@ function Player({
       video.textTracks[index].mode = index === selected ? "showing" : "disabled";
     }
   }, [subtitleSelection, subtitleOptions.length, playback.handle, startAt, state.selected_audio]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (video) {
+      video.volume = volume;
+      video.muted = muted;
+      video.playbackRate = rate;
+    }
+  }, [volume, muted, rate, startAt, state.selected_audio]);
+
+  const wake = () => {
+    setControlsVisible(true);
+    if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => {
+      setControlsVisible(false);
+      setPanel(null);
+    }, 4000);
+  };
+
+  useEffect(() => {
+    wake();
+    const events = ["mousemove", "mousedown", "keydown", "touchstart"] as const;
+    events.forEach((event) => window.addEventListener(event, wake));
+    return () => {
+      if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
+      events.forEach((event) => window.removeEventListener(event, wake));
+    };
+  }, []);
 
   const saveProgress = (video: HTMLVideoElement, force = false) => {
     if (!Number.isFinite(video.duration) || video.duration <= 0) {
@@ -132,16 +189,99 @@ function Player({
       .catch(() => {});
   };
 
-  const changeAudio = (value: string) => {
+  const togglePlay = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) video.play().catch(() => setFailed(true));
+    else video.pause();
+  };
+
+  const seekTo = (target: number) => {
+    const video = videoRef.current;
+    if (!video) return;
+    const bounded = Math.max(0, Math.min(target, totalDuration || target));
+    setSeekDraft(null);
+    if (remux) {
+      setStartAt(bounded);
+      setCurrentTime(0);
+    } else {
+      video.currentTime = bounded;
+      setCurrentTime(bounded);
+    }
+    wake();
+  };
+
+  const changeAudio = (index: number | null) => {
     const video = videoRef.current;
     const absolute = startAt + (video?.currentTime ?? 0);
     setStartAt(absolute);
-    onAudio(value === "" ? null : Number(value));
+    setCurrentTime(0);
+    onAudio(index);
+    wake();
   };
 
+  const changeRate = (value: number) => {
+    setRate(value);
+    const video = videoRef.current;
+    if (video) video.playbackRate = value;
+    wake();
+  };
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen();
+  };
+
+  const togglePip = async () => {
+    const video = videoRef.current;
+    if (!video || !document.pictureInPictureEnabled) return;
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await video.requestPictureInPicture();
+    } catch {}
+  };
+
+  const panelTab = (id: "audio" | "subs" | "speed", label: string) => (
+    <button
+      key={id}
+      type="button"
+      className="flux-panel-tab"
+      style={{
+        color: panel === id ? skin.accent : skin.dim,
+        borderBottomColor: panel === id ? skin.accent : "transparent",
+      }}
+      onClick={() => {
+        setPanel(id);
+        wake();
+      }}
+    >
+      {label}
+    </button>
+  );
+
+  const selectedSubtitleLabel =
+    subtitleSelection === "off"
+      ? "Apagados"
+      : subtitleOptions[
+          Number(subtitleSelection.slice("track-".length))
+        ]?.label ?? "Apagados";
+
   return (
-    <div className="flux-player">
-      <div className="flux-player-top">
+    <div
+      className="flux-player"
+      onMouseMove={wake}
+      style={
+        {
+          "--accent": skin.accent,
+          "--surface": skin.panel.background,
+          "--radius-lg": skin.panel.radius,
+        } as CSSProperties
+      }
+    >
+      <div
+        className={`flux-player-top ${controlsVisible ? "visible" : "hidden"}`}
+        style={{ background: skin.topbar.background, borderBottom: skin.topbar.border }}
+      >
         <button type="button" className="flux-back" onClick={onStop}>
           <span aria-hidden>←</span> Volver
         </button>
@@ -153,36 +293,41 @@ function Player({
           {kindLabel(playback.kind as FluxStream["kind"])}
         </span>
       </div>
+
       <video
         ref={videoRef}
         key={`${playback.handle}-${startAt}-${state.selected_audio ?? "orig"}`}
         className="flux-video"
         src={`/api/channels/flux/stream?handle=${encodeURIComponent(playback.handle)}&start=${startAt.toFixed(3)}`}
-        style={{ borderRadius: skin.panel.radius }}
-        controls
         autoPlay
         playsInline
         onLoadedMetadata={(event) => {
-          if (remux) return;
           const video = event.currentTarget;
-          const resume = state.resume_seconds;
-          if (resume > 1 && Number.isFinite(video.duration) && resume < video.duration - 5) {
-            video.currentTime = resume;
+          setDuration(video.duration);
+          if (!remux) {
+            const resume = state.resume_seconds;
+            if (resume > 1 && Number.isFinite(video.duration) && resume < video.duration - 5) {
+              video.currentTime = resume;
+            }
           }
+          setBuffering(true);
         }}
-        onSeeking={(event) => {
-          if (!remux) return;
-          const video = event.currentTarget;
-          if (
-            Date.now() - mountedAt.current > 1000 &&
-            Math.abs(video.currentTime - startAt) > 1
-          ) {
-            mountedAt.current = Date.now();
-            setStartAt(video.currentTime);
-          }
+        onTimeUpdate={(event) => {
+          setCurrentTime(event.currentTarget.currentTime);
+          saveProgress(event.currentTarget);
         }}
-        onTimeUpdate={(event) => saveProgress(event.currentTarget)}
-        onPause={(event) => saveProgress(event.currentTarget, true)}
+        onPlay={() => {
+          setIsPlaying(true);
+          setBuffering(false);
+          wake();
+        }}
+        onPause={(event) => {
+          setIsPlaying(false);
+          saveProgress(event.currentTarget, true);
+        }}
+        onWaiting={() => setBuffering(true)}
+        onPlaying={() => setBuffering(false)}
+        onCanPlay={() => setBuffering(false)}
         onEnded={(event) => {
           saveProgress(event.currentTarget, true).finally(onStop);
         }}
@@ -198,6 +343,13 @@ function Player({
           />
         ))}
       </video>
+
+      {buffering && !failed && (
+        <div className="flux-player-buffering" aria-label="Cargando">
+          <span />
+        </div>
+      )}
+
       {failed && (
         <div className="flux-player-error" role="alert">
           <span>No se pudo reproducir esta fuente.</span>
@@ -211,49 +363,226 @@ function Player({
           </div>
         </div>
       )}
-      <div className="flux-player-bottom">
-        {torrent && (
-          <span
-            className="flux-torrent-stats"
-            style={{ color: skin.accent, fontSize: UI.smallFont }}
-          >
-            P2P · {Math.round((torrent.progress ?? 0) * 100)}%
-            {peers > 0 ? ` · ${peers} peers` : ""}
-            {speed > 0 ? ` · ${speed.toFixed(1)} MB/s` : ""}
-          </span>
-        )}
-        {(tracks?.audio.length ?? 0) > 0 && (
-          <label>
-            Audio
-            <select
-              value={state.selected_audio === null ? "" : String(state.selected_audio)}
-              onChange={(event) => changeAudio(event.target.value)}
-            >
-              <option value="">Original</option>
-              {tracks?.audio.map((track) => (
-                <option key={track.index} value={track.index}>
-                  {audioLabel(track)}
-                </option>
+
+      {panel && (
+        <div
+          className="flux-side-panel"
+          style={{
+            background: skin.panel.background,
+            border: skin.panel.border,
+            borderRadius: skin.panel.radius,
+            boxShadow: skin.panel.shadow,
+            backdropFilter: skin.panel.backdrop,
+          }}
+        >
+          <div className="flux-panel-tabs">
+            {panelTab("audio", "Audio")}
+            {panelTab("subs", "Subtítulos")}
+            {panelTab("speed", "Velocidad")}
+          </div>
+          <div className="flux-panel-body">
+            {panel === "audio" &&
+              (tracks?.audio.length ? (
+                <>
+                  <button
+                    type="button"
+                    className={`flux-panel-option ${state.selected_audio === null ? "active" : ""}`}
+                    style={{ color: state.selected_audio === null ? skin.accent : skin.text }}
+                    onClick={() => changeAudio(null)}
+                  >
+                    Original
+                    {state.selected_audio === null && <Icon name="check" size={14} color="currentColor" />}
+                  </button>
+                  {tracks.audio.map((track) => (
+                    <button
+                      key={track.index}
+                      type="button"
+                      className={`flux-panel-option ${
+                        state.selected_audio === track.index ? "active" : ""
+                      }`}
+                      style={{
+                        color:
+                          state.selected_audio === track.index ? skin.accent : skin.text,
+                      }}
+                      onClick={() => changeAudio(track.index)}
+                    >
+                      {audioLabel(track)}
+                      {state.selected_audio === track.index && (
+                        <Icon name="check" size={14} color="currentColor" />
+                      )}
+                    </button>
+                  ))}
+                </>
+              ) : (
+                <div className="flux-panel-empty">Sin pistas de audio alternativas.</div>
               ))}
-            </select>
-          </label>
-        )}
-        {subtitleOptions.length > 0 && (
-          <label>
-            Subtítulos
-            <select
-              value={subtitleSelection}
-              onChange={(event) => setSubtitleSelection(event.target.value)}
+            {panel === "subs" && (
+              <>
+                <button
+                  type="button"
+                  className={`flux-panel-option ${subtitleSelection === "off" ? "active" : ""}`}
+                  style={{ color: subtitleSelection === "off" ? skin.accent : skin.text }}
+                  onClick={() => {
+                    setSubtitleSelection("off");
+                    wake();
+                  }}
+                >
+                  Apagados
+                  {subtitleSelection === "off" && <Icon name="check" size={14} color="currentColor" />}
+                </button>
+                {subtitleOptions.map((subtitle, index) => (
+                  <button
+                    key={subtitle.key}
+                    type="button"
+                    className={`flux-panel-option ${
+                      subtitleSelection === `track-${index}` ? "active" : ""
+                    }`}
+                    style={{
+                      color:
+                        subtitleSelection === `track-${index}` ? skin.accent : skin.text,
+                    }}
+                    onClick={() => {
+                      setSubtitleSelection(`track-${index}`);
+                      wake();
+                    }}
+                  >
+                    {subtitle.label}
+                    {subtitleSelection === `track-${index}` && (
+                      <Icon name="check" size={14} color="currentColor" />
+                    )}
+                  </button>
+                ))}
+                {subtitleOptions.length === 0 && (
+                  <div className="flux-panel-empty">No hay subtítulos disponibles.</div>
+                )}
+              </>
+            )}
+            {panel === "speed" && (
+              <>
+                {RATES.map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`flux-panel-option ${rate === value ? "active" : ""}`}
+                    style={{ color: rate === value ? skin.accent : skin.text }}
+                    onClick={() => changeRate(value)}
+                  >
+                    {value.toFixed(value % 1 === 0 ? 1 : 2)}×
+                    {rate === value && <Icon name="check" size={14} color="currentColor" />}
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div
+        className={`flux-player-controls ${controlsVisible ? "visible" : "hidden"}`}
+        style={{ background: skin.topbar.background, borderTop: skin.topbar.border }}
+      >
+        <div className="flux-progress-row">
+          <span>{formatTime(shownTime)}</span>
+          <input
+            type="range"
+            className="flux-progress"
+            min={0}
+            max={totalDuration || 0}
+            step={0.1}
+            value={Math.min(shownTime, totalDuration || shownTime)}
+            onChange={(event) => {
+              const value = Number(event.target.value);
+              setSeekDraft(value);
+              if (!remux) {
+                const video = videoRef.current;
+                if (video) video.currentTime = value;
+              }
+            }}
+            onPointerUp={() => seekTo(seekDraft ?? shownTime)}
+            onKeyUp={() => seekTo(seekDraft ?? shownTime)}
+            aria-label="Progreso"
+          />
+          <span>{formatTime(totalDuration)}</span>
+        </div>
+        <div className="flux-control-row">
+          <div className="flux-left">
+            <div className="flux-player-stats" style={{ fontSize: UI.smallFont }}>
+              {torrent
+                ? `P2P · ${Math.round((torrent.progress ?? 0) * 100)}%${
+                    peers > 0 ? ` · ${peers} peers` : ""
+                  }${speed > 0 ? ` · ${speed.toFixed(1)} MB/s` : ""}`
+                : ""}
+            </div>
+            <div className="flux-volume">
+            <button
+              type="button"
+              className="flux-control small"
+              onClick={() => {
+                setMuted((value) => !value);
+                wake();
+              }}
             >
-              <option value="off">Apagados</option>
-              {subtitleOptions.map((subtitle, index) => (
-                <option key={subtitle.key} value={`track-${index}`}>
-                  {subtitle.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+              {muted || volume === 0 ? "MUTE" : "VOL"}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={muted ? 0 : volume}
+              onChange={(event) => {
+                const value = Number(event.target.value);
+                setVolume(value);
+                setMuted(false);
+                const video = videoRef.current;
+                if (video) video.volume = value;
+                wake();
+              }}
+              aria-label="Volumen"
+            />
+            </div>
+          </div>
+          <div className="flux-transport">
+            <button type="button" className="flux-control" onClick={() => seekTo(absoluteTime - 10)}>
+              <Icon name="skip-back" size={18} strokeWidth={2} color="currentColor" />
+            </button>
+            <button type="button" className="flux-control play" onClick={togglePlay}>
+              <Icon
+                name={isPlaying ? "pause" : "play"}
+                size={24}
+                strokeWidth={2}
+                color="currentColor"
+              />
+            </button>
+            <button type="button" className="flux-control" onClick={() => seekTo(absoluteTime + 10)}>
+              <Icon name="skip-forward" size={18} strokeWidth={2} color="currentColor" />
+            </button>
+          </div>
+          <div className="flux-utilities">
+            <button type="button" className="flux-control small" onClick={() => setPanel(panel === "audio" ? null : "audio")}>
+              AUDIO
+            </button>
+            <button
+              type="button"
+              className="flux-control small"
+              title={selectedSubtitleLabel}
+              onClick={() => setPanel(panel === "subs" ? null : "subs")}
+            >
+              CC
+            </button>
+            <button type="button" className="flux-control small" onClick={() => setPanel(panel === "speed" ? null : "speed")}>
+              {rate.toFixed(1)}×
+            </button>
+            <button type="button" className="flux-control small" onClick={toggleFullscreen}>
+              FULL
+            </button>
+            {document.pictureInPictureEnabled && (
+              <button type="button" className="flux-control small" onClick={togglePip}>
+                PiP
+              </button>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

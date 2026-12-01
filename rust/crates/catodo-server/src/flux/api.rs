@@ -171,7 +171,15 @@ pub async fn stream(
         .max(0.0);
     match handle.kind.as_str() {
         "direct" => {
-            if is_native_url(&handle.url) && start == 0.0 && handle.audio_track.is_none() {
+            let native = ensure_native(
+                &state,
+                token,
+                &handle,
+                &handle.url,
+                is_native_url(&handle.url),
+            )
+            .await;
+            if native && start == 0.0 && handle.audio_track.is_none() {
                 direct_stream(&state, handle, &headers).await
             } else {
                 remux_stream(handle.url, handle.headers, start, handle.audio_track).await
@@ -179,22 +187,29 @@ pub async fn stream(
         }
         "hls" => remux_stream(handle.url, handle.headers, start, handle.audio_track).await,
         "torrent" => {
-            if raw
-                || (start == 0.0
-                    && handle.audio_track.is_none()
-                    && is_native_name(handle.file_name.as_deref()))
-            {
-                torrent_raw_stream(&state, handle, &headers, if raw { start } else { 0.0 }).await
+            if raw {
+                return torrent_raw_stream(&state, handle, &headers, start).await;
+            }
+            let Some(host) = headers
+                .get(header::HOST)
+                .and_then(|value| value.to_str().ok())
+            else {
+                return error_response(StatusCode::INTERNAL_SERVER_ERROR, "falta Host");
+            };
+            let raw_url = format!(
+                "http://{host}/api/channels/flux/stream?handle={token}&raw=1&start={start:.3}"
+            );
+            let native = ensure_native(
+                &state,
+                token,
+                &handle,
+                &raw_url,
+                is_native_name(handle.file_name.as_deref()),
+            )
+            .await;
+            if native && start == 0.0 && handle.audio_track.is_none() {
+                torrent_raw_stream(&state, handle, &headers, 0.0).await
             } else {
-                let Some(host) = headers
-                    .get(header::HOST)
-                    .and_then(|value| value.to_str().ok())
-                else {
-                    return error_response(StatusCode::INTERNAL_SERVER_ERROR, "falta Host");
-                };
-                let raw_url = format!(
-                    "http://{host}/api/channels/flux/stream?handle={token}&raw=1&start={start:.3}"
-                );
                 remux_stream(raw_url, Vec::new(), 0.0, handle.audio_track).await
             }
         }
@@ -203,6 +218,45 @@ pub async fn stream(
             format!("stream kind '{kind}' todavía no está disponible"),
         ),
     }
+}
+
+async fn ensure_native(
+    state: &ServerState,
+    token: &str,
+    handle: &super::sources::StreamHandle,
+    source: &str,
+    native_extension: bool,
+) -> bool {
+    if let Some(playable) = handle.native_playable {
+        return playable;
+    }
+    let playable = if native_extension {
+        let header_block = if handle.headers.is_empty() {
+            None
+        } else {
+            Some(
+                handle
+                    .headers
+                    .iter()
+                    .map(|(name, value)| format!("{name}: {value}\r\n"))
+                    .collect::<String>(),
+            )
+        };
+        let ffprobe = crate::iptv::resolve_binary("ffprobe");
+        match crate::iptv::probe_source(&ffprobe, source, &header_block, Duration::from_secs(6))
+            .await
+        {
+            Ok(codecs) => {
+                super::tracks::is_browser_video(codecs.video.as_deref())
+                    && super::tracks::is_browser_audio(codecs.audio.as_deref())
+            }
+            Err(_) => native_extension,
+        }
+    } else {
+        false
+    };
+    state.flux.set_stream_playable(token, playable).await;
+    playable
 }
 
 fn is_native_url(value: &str) -> bool {
@@ -477,11 +531,20 @@ pub async fn tracks(
         _ => return error_response(StatusCode::NOT_FOUND, "fuente sin pistas"),
     };
     match super::tracks::probe_tracks(&source, &handle.headers).await {
-        Ok(tracks) => (
-            StatusCode::OK,
-            Json(serde_json::to_value(tracks).unwrap_or(Value::Null)),
-        )
-            .into_response(),
+        Ok(tracks) => {
+            let playable = super::tracks::is_browser_video(tracks.video.as_deref())
+                && tracks
+                    .audio
+                    .first()
+                    .map(|track| super::tracks::is_browser_audio(track.codec.as_deref()))
+                    .unwrap_or(true);
+            state.flux.set_stream_playable(token, playable).await;
+            (
+                StatusCode::OK,
+                Json(serde_json::to_value(tracks).unwrap_or(Value::Null)),
+            )
+                .into_response()
+        }
         Err(error) => error_response(
             StatusCode::BAD_GATEWAY,
             format!("no se pudieron leer las pistas: {error}"),

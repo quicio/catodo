@@ -216,8 +216,8 @@ fn header_block(headers: &Map<String, Value>) -> Option<String> {
 /// Codecs de la fuente, para decidir cuándo se puede copiar sin transcodificar.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct SourceCodecs {
-    video: Option<String>,
-    audio: Option<String>,
+    pub(crate) video: Option<String>,
+    pub(crate) audio: Option<String>,
 }
 
 pub(crate) async fn probe_source(
