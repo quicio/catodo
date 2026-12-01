@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/quicio/catodo/compare/v0.19.0...v0.20.0) (2026-12-01)
+
+
+### Features
+
+* **kiosk:** enviar a segundo plano y restaurar ([022d6b7](https://github.com/quicio/catodo/commit/022d6b78d49c937092ad8d8ddf70fbc98760b72c))
+
 ## [0.19.0](https://github.com/quicio/catodo/compare/v0.18.1...v0.19.0) (2026-12-01)
 
 
