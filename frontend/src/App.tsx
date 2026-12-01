@@ -5,7 +5,12 @@ import ChannelView from "./components/ChannelView";
 import ChannelMenu from "./components/ChannelMenu";
 import Home from "./components/Home.tsx";
 import WebChannel from "./channels/WebChannel";
-import { getLayout } from "./components/home/index";
+import {
+  AppearanceSettingsPopover,
+  PairModal,
+  getLayout,
+  useHomeState,
+} from "./components/home/index";
 import CrtShell from "./components/CrtShell";
 import IdleScreensaver from "./components/IdleScreensaver";
 import { RemotePWAInstaller } from "./components/RemotePWAInstaller";
@@ -48,6 +53,13 @@ export default function App() {
   const [jumpActive, setJumpActive] = useState(false);
   const [jumpBuffer, setJumpBuffer] = useState("");
   const padName = useGamepadNav();
+  // Estado compartido del Home. Vive en App (no en Home) para que los Ajustes
+  // y el par modal puedan montarse sobre cualquier canal sin desmontarlo.
+  const homeState = useHomeState(state);
+  // Ref para que el handler de teclado (montado una sola vez) sepa si Ajustes
+  // está abierto y Escape sólo cierre el panel en vez de volver al Home.
+  const settingsOpenRef = useRef(homeState.showConfig);
+  settingsOpenRef.current = homeState.showConfig;
 
   const uiScaleRef = useRef(uiScale);
   uiScaleRef.current = uiScale;
@@ -358,10 +370,7 @@ export default function App() {
         break;
       case "settings":
         setMenuOpen(false);
-        dispatch({ event: "channel_changed", channel_id: null });
-        window.setTimeout(() => {
-          window.dispatchEvent(new Event("catodo:open-settings"));
-        }, 0);
+        window.dispatchEvent(new Event("catodo:open-settings"));
         break;
       case "menu": {
         const list = channelsRef.current;
@@ -484,22 +493,6 @@ export default function App() {
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT" ||
           target.isContentEditable);
-      const rangeTarget =
-        target?.tagName === "INPUT" && (target as HTMLInputElement).type === "range";
-      const shiftCSettings =
-        e.shiftKey &&
-        !e.altKey &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        (e.code === "KeyC" || e.key.toLowerCase() === "c") &&
-        !!stateRef.current.current_channel_id;
-      // Shift+C abre Ajustes desde un canal. Se permite incluso con el slider
-      // de volumen enfocado (es un <input type=range>, no escritura).
-      if (shiftCSettings && (!typing || rangeTarget)) {
-        e.preventDefault();
-        runShortcut({ combo: "Shift+C", action: "settings" });
-        return;
-      }
       if (typing) {
         return;
       }
@@ -612,6 +605,9 @@ export default function App() {
         else document.documentElement.requestFullscreen();
       } else if (e.key === "Escape") {
         if (document.fullscreenElement) document.exitFullscreen();
+        // Si Ajustes está abierto, Escape lo cierra (lo maneja useHomeState)
+        // sin sacarnos del canal.
+        if (settingsOpenRef.current) return;
         goHome();
       } else if (e.ctrlKey && (e.key === "+" || e.key === "=")) {
         // Ctrl + =  → agrandar UI (estilo browser zoom in)
@@ -768,6 +764,7 @@ export default function App() {
           channels={channels}
           onPick={switchChannel}
           state={state}
+          homeState={homeState}
           layout={getLayout(homeLayoutId)}
           layoutId={homeLayoutId}
           onLayoutChange={setHomeLayoutId}
@@ -787,6 +784,26 @@ export default function App() {
         onClose={() => setMenuOpen(false)}
       />
     </CrtShell>
+    {/* Ajustes y par viven en App para poder desplegarse sobre cualquier
+        canal sin desmontarlo (el video sigue reproduciéndose detrás). */}
+    <AppearanceSettingsPopover
+      config={{ id: "appearance-settings-popover", position: "overlay" }}
+      state={state}
+      channels={channels}
+      onPick={switchChannel}
+      homeState={homeState}
+      layoutId={homeLayoutId}
+      onLayoutChange={setHomeLayoutId}
+    />
+    <PairModal
+      config={{ id: "pair-modal", position: "overlay" }}
+      state={state}
+      channels={channels}
+      onPick={switchChannel}
+      homeState={homeState}
+      layoutId={homeLayoutId}
+      onLayoutChange={setHomeLayoutId}
+    />
     <IdleScreensaver state={idleState} />
     <RemotePWAInstaller />
     {jumpActive && (

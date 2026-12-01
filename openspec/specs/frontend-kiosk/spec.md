@@ -35,17 +35,27 @@ The UI SHALL show a channel bar at the bottom listing all channels.
 
 ### Requirement: Hotkeys
 
-The Electron app SHALL bind `Tab` for the channel menu, `Alt+C` followed by digits for direct channel jumps, `Shift+C` to open/close Ajustes from the Home or any channel, volume keys (`+`/`-`/arrows outside IPTV), `F11` for fullscreen and `Esc` to leave fullscreen or return Home. Webview key events for these shortcuts SHALL be forwarded to the main window so they work while a webview is focused; `Shift+C` SHALL NOT be forwarded when an editable field has focus.
+The Electron app SHALL bind `Tab` for the channel menu, `Alt+C` followed by digits for direct channel jumps, `Shift+C` to open/close Ajustes from the Home or any channel, volume keys (`+`/`-`/arrows outside IPTV), `F11` for fullscreen and `Esc` to close Ajustes, leave fullscreen or return Home. Ajustes SHALL open as a drawer over the current channel without stopping or unmounting it. Webview key events for these shortcuts SHALL be forwarded to the main window so they work while a webview is focused; `Shift+C` SHALL NOT be forwarded when an editable field has focus.
 
 #### Scenario: Direct channel jump
 
 - **WHEN** the user presses `Alt+C`, `1`, `1` while the app is focused (including inside a webview)
 - **THEN** the system opens channel 11 and the UI reflects the change.
 
+#### Scenario: Settings over a channel
+
+- **WHEN** the user presses `Shift+C` while a media channel is playing and no editable field is active
+- **THEN** Ajustes slides in over the player, the video keeps playing behind it, and closing Ajustes returns to the same channel without losing progress.
+
 #### Scenario: Settings from a webview
 
 - **WHEN** the user presses `Shift+C` with a web channel focused and no editable field active
-- **THEN** the app returns to Home and opens Ajustes.
+- **THEN** the app opens Ajustes over the current channel without leaving it.
+
+#### Scenario: Escape with settings open
+
+- **WHEN** the user presses `Esc` while Ajustes is open
+- **THEN** only Ajustes closes and the current channel stays active.
 
 #### Scenario: Typing Shift+C in a search box
 
@@ -228,12 +238,17 @@ The frontend SHALL toggle the CRT scanlines/vignette based on `theme_crt_enabled
 
 ### Requirement: Home renders from a HomeLayout
 
-The Home view SHALL be composed from a `HomeLayout` (list of `HomeComponentConfig`s) resolved by a slot registry, rather than from a single hardcoded JSX tree. The default layout SHALL reproduce the existing Home composition (clock, brand, channel grid, settings button, mini now-playing when Spotify plays, appearance-settings popover, pair modal, wallpaper background) without changing observable behavior.
+The Home view SHALL be composed from a `HomeLayout` (list of `HomeComponentConfig`s) resolved by a slot registry, rather than from a single hardcoded JSX tree. The default layout SHALL reproduce the existing Home composition (clock, brand, channel grid, settings button, mini now-playing when Spotify plays, wallpaper background) without changing observable behavior. The shared `HomeState` SHALL live in App so the Ajustes drawer and pair modal mount globally and can overlay any channel.
 
 #### Scenario: Default layout matches current Home
 
 - **WHEN** the app boots with no explicit layout passed to Home
-- **THEN** the default layout renders all current sections in the current positions (reloj top-left, brand centered, channel grid below, settings button right, pair modal via AppearanceSettings button)
+- **THEN** the default layout renders all current sections in the current positions (reloj top-left, brand centered, channel grid below, settings button right) and the global pair modal is available via the AppearanceSettings button
+
+#### Scenario: Settings overlay is independent of Home
+
+- **WHEN** a channel is active and the user opens Ajustes
+- **THEN** the drawer renders over the channel even though Home is not mounted
 
 #### Scenario: Layout change reflects in Home
 

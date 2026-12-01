@@ -10,8 +10,8 @@ import type { HomeLayout } from "./types";
  *   ├── brand                    (root)
  *   ├── channel-grid             (root)
  *   ├── settings-button          (root, fixed right)
- *   ├── appearance-settings-popover (overlay)
- *   └── pair-modal               (overlay)
+ *   ├── appearance-settings-popover (overlay global en App)
+ *   └── pair-modal               (overlay global en App)
  */
 export const DEFAULT_LAYOUT: HomeLayout = {
   layoutId: "default",
@@ -23,7 +23,7 @@ export const DEFAULT_LAYOUT: HomeLayout = {
     { id: "channel-grid" },
     { id: "settings-button" },
     // appearance-settings-popover y pair-modal se renderizan siempre en
-    // Home.tsx sin depender del layout — ver comentario en Home.tsx.
+    // App.tsx (overlays globales) sin depender del layout.
   ],
 };
 

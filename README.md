@@ -270,10 +270,10 @@ publicados.
 
 - `Tab` — abre/cierra el menú vertical de canales
 - `Alt+C` + número — salto directo a cualquier canal (ej. `Alt+C`, `1`, `1` → canal 11); Enter o espera corta
-- `Shift+C` — abre/cierra Ajustes desde el Home o desde cualquier canal (incluidos los webviews)
+- `Shift+C` — abre/cierra Ajustes sobre el Home o el canal actual (incluidos los webviews), sin cortar la reproducción
 - `+` / `-` / `ArrowUp` / `ArrowDown` — volumen (las flechas no aplican en IPTV)
 - `F11` — pantalla completa
-- `Esc` — salir de pantalla completa / volver al Home
+- `Esc` — cierra Ajustes, sale de pantalla completa o vuelve al Home
 
 Los atajos personalizados se crean en **Ajustes → Atajos**: combos `Alt+…` para
 abrir un canal, Home, el menú, Ajustes, volumen, canal siguiente/anterior o

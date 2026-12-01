@@ -70,10 +70,10 @@ En esta máquina (macOS arm64) se desarrolla el target Linux (`systemd/`,
   canal) y subtítulos de texto convertidos a WebVTT; el progreso se guarda
   también al cambiar de canal.
 - Atajos: `Tab` menú vertical, `Alt+C` + número para salto
-  arbitrario, `Shift+C` abre Ajustes desde cualquier canal (los webviews lo
-  reenvían si el foco no está en un input), y combos personalizados en
-  Ajustes → Atajos. Persisten en `channel_jump_combo`/`shortcuts`; los webviews
-  reenvían Alt+tecla y dígitos.
+  arbitrario, `Shift+C` abre Ajustes como drawer sobre cualquier canal sin
+  desmontarlo (los webviews lo reenvían si el foco no está en un input), y
+  combos personalizados en Ajustes → Atajos. Persisten en
+  `channel_jump_combo`/`shortcuts`; los webviews reenvían Alt+tecla y dígitos.
 - Los remotos se listan sin token y se revocan desde Ajustes
   (`GET/DELETE /api/pair/devices`, local-only). Los tokens vencen a los 30 días
   por defecto (`pair_token_ttl_days`; `0` = sin vencimiento) y los vencidos se

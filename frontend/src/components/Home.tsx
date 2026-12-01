@@ -1,14 +1,12 @@
 import type { ChannelInfo, AppState } from "../api/client";
 import {
-  AppearanceSettingsPopover,
   DEFAULT_LAYOUT,
-  PairModal,
   homeSlots,
   UnknownSlot,
-  useHomeState,
   type HomeComponentConfig,
   type HomeComponentPosition,
   type HomeLayout,
+  type SharedHomeState,
 } from "./home/index";
 
 /**
@@ -35,6 +33,7 @@ export default function Home({
   channels,
   onPick,
   state,
+  homeState,
   layout = DEFAULT_LAYOUT,
   layoutId = "default",
   onLayoutChange,
@@ -43,13 +42,12 @@ export default function Home({
   channels: ChannelInfo[];
   onPick: (id: string) => void;
   state: AppState;
+  homeState: SharedHomeState;
   layout?: HomeLayout;
   layoutId?: string;
   onLayoutChange?: (id: string) => void;
   jumpCombo?: string;
 }) {
-  const homeState = useHomeState(state);
-
   const rootComponents = layout.components.filter((c) => c.position !== "overlay");
   const overlayComponents = layout.components.filter(
     (c) => c.position === ("overlay" as HomeComponentPosition),
@@ -88,28 +86,6 @@ export default function Home({
         />
       ))}
 
-      {/* Overlays que viven SIEMPRE en Home, sin importar el layout. Antes
-          dependían de que el layout los incluyera en `components` (con
-          position: "overlay"), pero eso rompía el atajo `c` en layouts
-          minimal/clean/wallpaper-only donde el popover no estaba listado. */}
-      <AppearanceSettingsPopover
-        config={{ id: "appearance-settings-popover", position: "overlay" }}
-        state={state}
-        channels={channels}
-        onPick={onPick}
-        homeState={homeState}
-        layoutId={layoutId}
-        onLayoutChange={onLayoutChange}
-      />
-      <PairModal
-        config={{ id: "pair-modal", position: "overlay" }}
-        state={state}
-        channels={channels}
-        onPick={onPick}
-        homeState={homeState}
-        layoutId={layoutId}
-        onLayoutChange={onLayoutChange}
-      />
     </div>
   );
 }
@@ -119,7 +95,7 @@ function HomeSlot(props: {
   state: AppState;
   channels: ChannelInfo[];
   onPick: (id: string) => void;
-  homeState: ReturnType<typeof useHomeState>;
+  homeState: SharedHomeState;
   layoutId: string;
   onLayoutChange?: (id: string) => void;
 }) {
