@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.1](https://github.com/quicio/catodo/compare/v0.18.0...v0.18.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **kiosk:** abrir Ajustes sobre el canal sin cortarlo ([00289c3](https://github.com/quicio/catodo/commit/00289c3fe285d7f205d85aaace67da5c29fd398e))
+* **media:** dar aire al selector de skins ([cdd378b](https://github.com/quicio/catodo/commit/cdd378ba1a1e2c0739734a213d7f8f761ff23eb4))
+
 ## [0.18.0](https://github.com/quicio/catodo/compare/v0.17.0...v0.18.0) (2026-12-01)
 
 
