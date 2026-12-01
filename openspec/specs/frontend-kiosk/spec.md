@@ -35,7 +35,7 @@ The UI SHALL show a channel bar at the bottom listing all channels.
 
 ### Requirement: Hotkeys
 
-The Electron app SHALL bind `Tab` for the channel menu, `Alt+C` followed by digits for direct channel jumps, `Shift+C` to open/close Ajustes from the Home or any channel, volume keys (`+`/`-`/arrows outside IPTV), `F11` for fullscreen and `Esc` to close Ajustes, leave fullscreen or return Home. Ajustes SHALL open as a drawer over the current channel without stopping or unmounting it. Webview key events for these shortcuts SHALL be forwarded to the main window so they work while a webview is focused; `Shift+C` SHALL NOT be forwarded when an editable field has focus.
+The Electron app SHALL bind `Tab` for the channel menu, `Alt+C` followed by digits for direct channel jumps, `Shift+C` to open/close Ajustes from the Home or any channel, `Ctrl/Cmd+Shift+H` to send the window to the background or restore it, volume keys (`+`/`-`/arrows outside IPTV), `F11` for fullscreen and `Esc` to close Ajustes, leave fullscreen or return Home. Ajustes SHALL open as a drawer over the current channel without stopping or unmounting it. Webview key events for these shortcuts SHALL be forwarded to the main window so they work while a webview is focused; `Shift+C` SHALL NOT be forwarded when an editable field has focus.
 
 #### Scenario: Direct channel jump
 
@@ -61,6 +61,35 @@ The Electron app SHALL bind `Tab` for the channel menu, `Alt+C` followed by digi
 
 - **WHEN** the user presses `Shift+C` while an input/textarea/contenteditable inside a webview has focus
 - **THEN** the key is typed into the field and Ajustes does not open.
+
+### Requirement: Background window
+
+The kiosk SHALL leave the foreground without quitting: closing or sending it to
+the background SHALL hide the window while keeping the backend and channel
+alive. A tray icon SHALL offer `Abrir Cátodo`, `Enviar a segundo plano` and
+`Salir de Cátodo`; without a tray the window SHALL minimize. A second launch,
+macOS dock activation, the tray and `Ctrl/Cmd+Shift+H` SHALL restore the
+existing window, not start another instance.
+
+#### Scenario: Send to background
+
+- **WHEN** the operator chooses `Enviar a segundo plano` or presses `Ctrl/Cmd+Shift+H`
+- **THEN** the window hides or minimizes, the backend stays running and the active channel keeps its state.
+
+#### Scenario: Reopen the app
+
+- **WHEN** the operator launches Cátodo again while it is in the background
+- **THEN** the existing window is restored and focused, without a second backend.
+
+#### Scenario: Tray restore
+
+- **WHEN** the operator chooses `Abrir Cátodo` from the tray
+- **THEN** the kiosk returns to the foreground on the same channel.
+
+#### Scenario: Quit from the tray
+
+- **WHEN** the operator chooses `Salir de Cátodo`
+- **THEN** the same quit confirmation and backend shutdown as the in-app action run.
 
 ### Requirement: Gamepad navigation
 

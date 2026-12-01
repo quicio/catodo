@@ -1,4 +1,16 @@
-const { app, BrowserWindow, screen, ipcMain, session, components, dialog } = require("electron");
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  Tray,
+  nativeImage,
+  globalShortcut,
+  screen,
+  ipcMain,
+  session,
+  components,
+  dialog,
+} = require("electron");
 const path = require("path");
 const fs = require("fs");
 const http = require("http");
@@ -16,6 +28,18 @@ const SHARED_PROFILE_DIR = process.env.CATODO_USER_DATA_DIR ||
 
 if (fs.existsSync(SHARED_PROFILE_DIR)) {
     app.setPath("userData", SHARED_PROFILE_DIR);
+}
+
+// Una sola instancia: si el operador vuelve a abrir el icono de Cátodo, se
+// restaura la ventana existente en vez de arrancar otro kiosko/backend.
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
+  app.exit(0);
+} else {
+  app.on("second-instance", () => {
+    if (app.isReady()) showWindow();
+    else app.whenReady().then(showWindow);
+  });
 }
 
 app.commandLine.appendSwitch("disable-blink-features", "AutomationControlled");
@@ -53,6 +77,92 @@ let backendLogStream = null;
 let isQuitting = false;
 let stoppingBackend = false;
 let mainWindow = null;
+let tray = null;
+
+function showWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function hideToBackground(win = mainWindow) {
+  if (!win || win.isDestroyed()) return;
+  if (tray) {
+    win.hide();
+  } else {
+    // Sin bandeja del sistema, minimizar deja la ventana accesible desde la
+    // taskbar/dock en vez de esconderla sin forma de volver.
+    win.minimize();
+  }
+}
+
+function toggleWindow() {
+  if (
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    mainWindow.isVisible() &&
+    !mainWindow.isMinimized()
+  ) {
+    hideToBackground();
+  } else {
+    showWindow();
+  }
+}
+
+function createTray() {
+  if (tray || !fs.existsSync(APP_ICON)) return;
+  try {
+    const icon = nativeImage.createFromPath(APP_ICON);
+    if (icon.isEmpty()) return;
+    tray = new Tray(icon.resize({ width: 22, height: 22 }));
+    tray.setToolTip("Cátodo");
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: "Abrir Cátodo", click: () => showWindow() },
+        { label: "Enviar a segundo plano", click: () => hideToBackground() },
+        { type: "separator" },
+        {
+          label: "Salir de Cátodo",
+          click: () => {
+            showWindow();
+            confirmQuit(mainWindow);
+          },
+        },
+      ]),
+    );
+    tray.on("click", () => toggleWindow());
+  } catch (error) {
+    fs.appendFileSync(
+      "/tmp/catodo-dev.log",
+      "\n[TRAY-ERR] " + (error && error.stack || error) + "\n",
+    );
+    tray = null;
+  }
+}
+
+function registerWindowShortcut() {
+  try {
+    const registered = globalShortcut.register(
+      "CommandOrControl+Shift+H",
+      toggleWindow,
+    );
+    if (!registered) {
+      fs.appendFileSync(
+        "/tmp/catodo-dev.log",
+        "\n[SHORTCUT] CommandOrControl+Shift+H no disponible\n",
+      );
+    }
+  } catch (error) {
+    fs.appendFileSync(
+      "/tmp/catodo-dev.log",
+      "\n[SHORTCUT-ERR] " + (error && error.stack || error) + "\n",
+    );
+  }
+}
 
 function bundledBackendPath() {
   if (!app.isPackaged) return null;
@@ -437,10 +547,16 @@ function createWindow() {
       contextIsolation: true,
       sandbox: false,
       webviewTag: true,
+      backgroundThrottling: false,
       preload: path.join(__dirname, "preload.cjs"),
     },
   });
   mainWindow = win;
+  win.on("close", (event) => {
+    if (isQuitting || !tray) return;
+    event.preventDefault();
+    hideToBackground(win);
+  });
   win.on("closed", () => {
     if (mainWindow === win) mainWindow = null;
   });
@@ -705,6 +821,11 @@ ipcMain.on("request-quit", (event) => {
   confirmQuit(BrowserWindow.fromWebContents(event.sender));
 });
 
+ipcMain.on("minimize-window", (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  hideToBackground(win);
+});
+
 app.on("web-contents-created", (_event, contents) => {
   contents.on("before-input-event", (event, input) => {
     const accel = process.platform === "darwin" ? input.meta : input.control;
@@ -854,9 +975,17 @@ app.whenReady().then(async () => {
     }
   }
   createWindow();
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+  createTray();
+  registerWindowShortcut();
+  app.on("activate", () => showWindow());
+});
+
+app.on("will-quit", () => {
+  globalShortcut.unregisterAll();
+  if (tray) {
+    tray.destroy();
+    tray = null;
+  }
 });
 
 app.on("window-all-closed", () => {

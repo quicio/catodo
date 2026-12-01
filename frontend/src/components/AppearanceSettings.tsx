@@ -476,6 +476,14 @@ export default function AppearanceSettings({
           <div style={sectionLabel}>SESIÓN</div>
           <button
             type="button"
+            onClick={() => window.catodo?.minimize?.()}
+            style={rowStyle}
+          >
+            <Icon name="monitor-play" size={18} color="currentColor" />
+            Enviar a segundo plano
+          </button>
+          <button
+            type="button"
             onClick={() => {
               if (window.confirm("¿Salir de Cátodo?")) window.catodo?.requestQuit?.();
             }}

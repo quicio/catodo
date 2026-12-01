@@ -8,5 +8,6 @@ contextBridge.exposeInMainWorld("catodo", {
   setActiveChannel: (channelId) => ipcRenderer.send("set-active-channel", channelId),
   setJumpMode: (active) => ipcRenderer.send("set-jump-mode", active),
   retryBackend: () => ipcRenderer.send("retry-backend"),
+  minimize: () => ipcRenderer.send("minimize-window"),
   requestQuit: () => ipcRenderer.send("request-quit"),
 });

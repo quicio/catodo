@@ -12,6 +12,7 @@ declare global {
       insertText?: (text: string) => void;
       setActiveChannel?: (channelId: string) => void;
       retryBackend?: () => void;
+      minimize?: () => void;
       requestQuit?: () => void;
     };
   }

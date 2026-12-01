@@ -584,6 +584,19 @@ compartís pantalla. El resto de la app (TV, remote, QR) sigue por HTTP sin camb
 Limitación: requiere un navegador que soporte `getDisplayMedia` (PC; los celulares Android/iOS
 no exponen captura de pantalla). El media va peer-to-peer; STUN público incluido, sin TURN.
 
+## Segundo plano
+
+Cátodo puede quedar en segundo plano sin cerrar el kiosko ni el backend:
+
+- **⌘⇧H** en macOS (`Ctrl+Shift+H` en Linux) oculta/restaura la ventana.
+- **Ajustes → General → Enviar a segundo plano** hace lo mismo.
+- El icono de bandeja del sistema ofrece **Abrir Cátodo**, **Enviar a segundo
+  plano** y **Salir de Cátodo**.
+- Si volvés a abrir la app desde el icono del sistema, se restaura la ventana
+  existente en vez de arrancar otra instancia o otro backend.
+- Cerrar la ventana con el sistema también la envía a segundo plano cuando la
+  bandeja está disponible.
+
 ## Salir del kiosko
 
 La app corre en pantalla completa, sin menú de aplicación. Para cerrarla:
