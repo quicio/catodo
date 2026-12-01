@@ -3,7 +3,7 @@
 ## 1. Spike, dependencia y ADR
 
 - [x] 1.1 Crear un crate/spike descartable que compile `librqbit` 9.x y 8.x con el toolchain actual; registrar MSRV real, features necesarias, tiempo de compilación y peso aproximado; verificar con `cargo check` y dejar las mediciones en `design.md`.
-- [ ] 1.2 En el spike, resolver un magnet de fixture con seeder local, listar archivos y seleccionar un video; verificar que el archivo empieza a descargarse sin esperar el torrent completo.
+- [x] 1.2 En el spike, resolver un magnet de fixture con seeder local, listar archivos y seleccionar un video; verificar que el archivo empieza a descargarse sin esperar el torrent completo.
 - [ ] 1.3 En el spike, reproducir un MP4 nativo con `Range`/seek, un MKV vía ffmpeg y un HLS; medir arranque y seek; verificar cada caso con notas y capturas.
 - [x] 1.4 Escribir `docs/adr/0014-librqbit-torrent-engine.md` con licencia Apache-2.0, mantenimiento, features, MSRV, peso, alternativas y decisión; verificar que el ADR queda aceptado y referenciado desde el change.
 - [x] 1.5 Aplicar la decisión de versión: subir `rust-version`/CI o fijar 8.x; verificar con `cargo check`, `./scripts/check-rust.sh` y dejando la elección registrada en el ADR.
@@ -66,7 +66,7 @@
 
 ## 7. Integración y hardening
 
-- [ ] 7.1 Agregar un addon falso y un torrent de fixture con seeder local documentados para pruebas offline; verificar que los tests no dependen de trackers públicos.
+- [x] 7.1 Agregar un addon falso y un torrent de fixture con seeder local documentados para pruebas offline; verificar que los tests no dependen de trackers públicos.
 - [x] 7.2 Ejecutar un guion manual end-to-end: agregar fuente, buscar, reproducir directo, reproducir torrent, seek, cancelar y cambiar de canal; verificar cleanup y ausencia de procesos huérfanos.
 - [x] 7.3 Verificar límites de disco, peers, handles y tamaño de respuestas con casos adversariales; registrar resultados y corregir desvíos.
 - [x] 7.4 Actualizar README y HANDOFF con Flux, Fuentes, límites, privacidad y aviso legal de no incluir addons/indexadores; verificar que los comandos documentados funcionan.

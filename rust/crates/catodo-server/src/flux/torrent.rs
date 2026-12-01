@@ -3,6 +3,7 @@
 //! The session starts lazily on the first torrent playback. Only one torrent is
 //! active at a time; stopping it deletes its partial files.
 
+use std::net::SocketAddr;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -139,6 +140,17 @@ impl TorrentEngine {
         file_idx: Option<i64>,
         title: &str,
     ) -> Result<TorrentInfo> {
+        self.activate_magnet_with_peers(magnet, file_idx, title, Vec::new())
+            .await
+    }
+
+    pub async fn activate_magnet_with_peers(
+        &self,
+        magnet: &str,
+        file_idx: Option<i64>,
+        title: &str,
+        initial_peers: Vec<SocketAddr>,
+    ) -> Result<TorrentInfo> {
         let magnet = magnet.trim();
         if !magnet.starts_with("magnet:?") {
             bail!("el magnet debe empezar con magnet:?");
@@ -158,6 +170,7 @@ impl TorrentEngine {
                     AddTorrent::from_url(magnet.to_string()),
                     Some(AddTorrentOptions {
                         list_only: true,
+                        initial_peers: (!initial_peers.is_empty()).then(|| initial_peers.clone()),
                         ..Default::default()
                     }),
                 )
@@ -182,6 +195,7 @@ impl TorrentEngine {
                     only_files: Some(vec![file_id]),
                     overwrite: true,
                     peer_limit: Some(self.peer_limit.load(Ordering::Relaxed)),
+                    initial_peers: (!initial_peers.is_empty()).then_some(initial_peers),
                     ..Default::default()
                 }),
             )
@@ -407,6 +421,99 @@ mod tests {
         assert_eq!(choose_file(&files, None), Some(1));
         assert_eq!(choose_file(&files, Some(2)), Some(2));
         assert_eq!(choose_file(&files, Some(9)), None);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn streams_from_a_local_seeder() {
+        use librqbit::spawn_utils::BlockingSpawner;
+        use librqbit::{
+            create_torrent, AddTorrentOptions, CreateTorrentOptions, ListenerOptions, Session,
+            SessionOptions,
+        };
+        use tokio::io::AsyncReadExt;
+
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("catodo-flux-seeder-{unique}"));
+        let content: Vec<u8> = (0..(256 * 1024)).map(|index| (index % 251) as u8).collect();
+        let file = root.join("fixture.mp4");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(&file, &content).unwrap();
+
+        let torrent = create_torrent(
+            &file,
+            CreateTorrentOptions {
+                name: Some("fixture.mp4"),
+                trackers: Vec::new(),
+                piece_length: Some(16 * 1024),
+            },
+            &BlockingSpawner::new(1),
+        )
+        .await
+        .unwrap();
+        let bytes = torrent.as_bytes().unwrap();
+        let magnet = torrent.as_magnet().to_string();
+
+        let seed_dir = root.join("seed");
+        std::fs::create_dir_all(&seed_dir).unwrap();
+        std::fs::copy(&file, seed_dir.join("fixture.mp4")).unwrap();
+        let seeder = Session::new_with_opts(
+            seed_dir,
+            SessionOptions {
+                listen: Some(ListenerOptions {
+                    listen_addr: "127.0.0.1:0".parse().unwrap(),
+                    ..Default::default()
+                }),
+                dht: None,
+                disable_local_service_discovery: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let mut peer = seeder.listen_addr().expect("seeder listen addr");
+        if peer.ip().is_unspecified() {
+            peer.set_ip(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
+        }
+
+        let handle = seeder
+            .add_torrent(
+                librqbit::AddTorrent::from_bytes(bytes),
+                Some(AddTorrentOptions {
+                    overwrite: true,
+                    ..Default::default()
+                }),
+            )
+            .await
+            .unwrap()
+            .into_handle()
+            .unwrap();
+        handle.wait_until_initialized().await.unwrap();
+        tokio::time::timeout(Duration::from_secs(10), handle.wait_until_completed())
+            .await
+            .expect("seeder init timeout")
+            .unwrap();
+
+        let engine = TorrentEngine::new(root.join("leecher"));
+        let info = tokio::time::timeout(
+            Duration::from_secs(10),
+            engine.activate_magnet_with_peers(&magnet, None, "fixture", vec![peer]),
+        )
+        .await
+        .expect("metadata timeout")
+        .unwrap();
+        assert_eq!(info.file_len, content.len() as u64);
+        let mut stream = engine.open_stream(0).await.unwrap();
+        let mut downloaded = Vec::new();
+        tokio::time::timeout(Duration::from_secs(10), stream.read_to_end(&mut downloaded))
+            .await
+            .expect("stream timeout")
+            .unwrap();
+        assert_eq!(downloaded, content);
+        engine.stop().await;
+        seeder.stop().await;
     }
 
     #[tokio::test]
