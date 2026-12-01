@@ -79,7 +79,10 @@ pub async fn probe_tracks(url: &str, headers: &[(String, String)]) -> Result<Med
     let parsed: Value =
         serde_json::from_slice(&output.stdout).context("ffprobe devolvió un JSON inválido")?;
     let streams = parsed["streams"].as_array().cloned().unwrap_or_default();
-    let mut tracks = MediaTracks::default();
+    let mut tracks = MediaTracks {
+        duration: format_duration(&parsed),
+        ..MediaTracks::default()
+    };
     for stream in streams {
         let Some(index) = stream.get("index").and_then(Value::as_u64) else {
             continue;
@@ -111,6 +114,16 @@ pub async fn probe_tracks(url: &str, headers: &[(String, String)]) -> Result<Med
         }
     }
     Ok(tracks)
+}
+
+/// Duración del contenedor según ffprobe. Los fMP4 que genera el remux no
+/// exponen duración en el `<video>`, así que el player la necesita de acá.
+fn format_duration(parsed: &Value) -> Option<f64> {
+    parsed["format"]["duration"]
+        .as_str()
+        .and_then(|value| value.parse::<f64>().ok())
+        .or_else(|| parsed["format"]["duration"].as_f64())
+        .filter(|value| value.is_finite() && *value > 0.0)
 }
 
 fn string_field(value: &Value, key: &str) -> Option<String> {
@@ -159,6 +172,19 @@ mod tests {
         assert!(is_browser_audio(Some("opus")));
         assert!(!is_browser_audio(Some("ac3")));
         assert!(!is_browser_audio(Some("dts")));
+    }
+
+    #[test]
+    fn parses_container_duration_from_ffprobe() {
+        let parsed = serde_json::json!({ "format": { "duration": "2053.836349" } });
+        assert_eq!(format_duration(&parsed), Some(2053.836349));
+        let numeric = serde_json::json!({ "format": { "duration": 75.0 } });
+        assert_eq!(format_duration(&numeric), Some(75.0));
+        assert_eq!(format_duration(&serde_json::json!({ "format": {} })), None);
+        assert_eq!(
+            format_duration(&serde_json::json!({ "format": { "duration": "0" } })),
+            None
+        );
     }
 
     #[test]

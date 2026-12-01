@@ -101,6 +101,11 @@ Flux SHALL reuse the existing media player chrome for play/pause, seek, volume, 
 - **WHEN** the operator seeks in a torrent-backed stream
 - **THEN** the player shows the buffering state and resumes at the requested position when the data is available.
 
+#### Scenario: Seek in a remuxed stream
+
+- **WHEN** the operator seeks in a transcoded or remuxed stream
+- **THEN** the progress bar uses the container duration reported by ffprobe instead of the `<video>` duration (which is `Infinity` for piped fMP4), and seeking restarts the remux at the requested position.
+
 #### Scenario: Select addon subtitle
 
 - **WHEN** the operator selects a subtitle returned by an addon

@@ -128,9 +128,15 @@ function Player({
     })),
   ];
 
+  const known = (value: number | undefined): value is number =>
+    typeof value === "number" && Number.isFinite(value) && value > 0;
+  const mediaDuration = known(duration) ? duration : 0;
   const totalDuration = remux
-    ? tracks?.duration ?? startAt + duration
-    : duration || tracks?.duration || 0;
+    ? known(tracks?.duration)
+      ? tracks.duration
+      : startAt + mediaDuration
+    : mediaDuration || (known(tracks?.duration) ? tracks.duration : 0);
+  const safeTotal = known(totalDuration) ? totalDuration : 0;
   const absoluteTime = remux ? startAt + currentTime : currentTime;
   const shownTime = seekDraft ?? absoluteTime;
 
@@ -174,17 +180,17 @@ function Player({
   }, []);
 
   const saveProgress = (video: HTMLVideoElement, force = false) => {
-    if (!Number.isFinite(video.duration) || video.duration <= 0) {
-      return Promise.resolve();
-    }
+    // En remux el `<video>` reporta `Infinity` (fMP4 por pipe); la duración
+    // real viene de ffprobe en `tracks.duration`.
+    const total = safeTotal;
+    if (total <= 0) return Promise.resolve();
     const now = Date.now();
     if (!force && now - lastSaved.current < 5000) return Promise.resolve();
     lastSaved.current = now;
-    const base = remux ? startAt : 0;
     return api
       .command("flux", "progress", {
-        position: base + video.currentTime,
-        duration: base + video.duration,
+        position: Math.min(remux ? startAt + video.currentTime : video.currentTime, total),
+        duration: total,
       })
       .catch(() => {});
   };
@@ -199,8 +205,14 @@ function Player({
   const seekTo = (target: number) => {
     const video = videoRef.current;
     if (!video) return;
-    const bounded = Math.max(0, Math.min(target, totalDuration || target));
+    const bounded = Math.max(0, Math.min(target, safeTotal || target));
     setSeekDraft(null);
+    if (safeTotal > 0) {
+      lastSaved.current = Date.now();
+      api
+        .command("flux", "progress", { position: bounded, duration: safeTotal })
+        .catch(() => {});
+    }
     if (remux) {
       setStartAt(bounded);
       setCurrentTime(0);
@@ -303,7 +315,9 @@ function Player({
         playsInline
         onLoadedMetadata={(event) => {
           const video = event.currentTarget;
-          setDuration(video.duration);
+          if (Number.isFinite(video.duration) && video.duration > 0) {
+            setDuration(video.duration);
+          }
           if (!remux) {
             const resume = state.resume_seconds;
             if (resume > 1 && Number.isFinite(video.duration) && resume < video.duration - 5) {
@@ -487,9 +501,10 @@ function Player({
             type="range"
             className="flux-progress"
             min={0}
-            max={totalDuration || 0}
+            max={safeTotal || 100}
             step={0.1}
-            value={Math.min(shownTime, totalDuration || shownTime)}
+            disabled={safeTotal <= 0}
+            value={safeTotal > 0 ? Math.min(shownTime, safeTotal) : 0}
             onChange={(event) => {
               const value = Number(event.target.value);
               setSeekDraft(value);
@@ -498,11 +513,11 @@ function Player({
                 if (video) video.currentTime = value;
               }
             }}
-            onPointerUp={() => seekTo(seekDraft ?? shownTime)}
-            onKeyUp={() => seekTo(seekDraft ?? shownTime)}
+            onPointerUp={(event) => seekTo(Number(event.currentTarget.value))}
+            onKeyUp={(event) => seekTo(Number(event.currentTarget.value))}
             aria-label="Progreso"
           />
-          <span>{formatTime(totalDuration)}</span>
+          <span>{safeTotal > 0 ? formatTime(safeTotal) : "--:--"}</span>
         </div>
         <div className="flux-control-row">
           <div className="flux-left">
