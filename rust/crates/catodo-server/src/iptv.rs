@@ -287,6 +287,21 @@ async fn probe_codecs(ffprobe: &str, url: &str, headers: &Option<String>) -> Sou
 /// Chromium no reproduce MPEG-TS en un `<video>`; fMP4 progresivo sí. Se copia
 /// el video/audio cuando el codec ya es compatible (H.264/AAC) y se transcodifica
 /// sólo lo que haga falta.
+pub(crate) fn ffmpeg_args_with_start(
+    url: &str,
+    headers: &Option<String>,
+    codecs: &SourceCodecs,
+    start: f64,
+) -> Vec<String> {
+    let mut args = ffmpeg_args(url, headers, codecs);
+    if start > 0.0 {
+        if let Some(index) = args.iter().position(|arg| arg == "-i") {
+            args.splice(index..index, ["-ss".to_string(), format!("{start:.3}")]);
+        }
+    }
+    args
+}
+
 pub(crate) fn ffmpeg_args(
     url: &str,
     headers: &Option<String>,

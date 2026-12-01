@@ -164,18 +164,23 @@ pub async fn stream(
         return error_response(StatusCode::NOT_FOUND, "handle inválido o expirado");
     };
     let raw = query.get("raw").map(|value| value == "1").unwrap_or(false);
+    let start = query
+        .get("start")
+        .and_then(|value| value.parse::<f64>().ok())
+        .unwrap_or(0.0)
+        .max(0.0);
     match handle.kind.as_str() {
         "direct" => {
             if is_native_url(&handle.url) {
                 direct_stream(&state, handle, &headers).await
             } else {
-                remux_stream(handle.url, handle.headers).await
+                remux_stream(handle.url, handle.headers, start).await
             }
         }
-        "hls" => remux_stream(handle.url, handle.headers).await,
+        "hls" => remux_stream(handle.url, handle.headers, start).await,
         "torrent" => {
             if raw || is_native_name(handle.file_name.as_deref()) {
-                torrent_raw_stream(&state, handle, &headers).await
+                torrent_raw_stream(&state, handle, &headers, if raw { start } else { 0.0 }).await
             } else {
                 let Some(host) = headers
                     .get(header::HOST)
@@ -183,9 +188,10 @@ pub async fn stream(
                 else {
                     return error_response(StatusCode::INTERNAL_SERVER_ERROR, "falta Host");
                 };
-                let raw_url =
-                    format!("http://{host}/api/channels/flux/stream?handle={token}&raw=1");
-                remux_stream(raw_url, Vec::new()).await
+                let raw_url = format!(
+                    "http://{host}/api/channels/flux/stream?handle={token}&raw=1&start={start:.3}"
+                );
+                remux_stream(raw_url, Vec::new(), 0.0).await
             }
         }
         kind => error_response(
@@ -264,7 +270,7 @@ async fn direct_stream(
         })
 }
 
-async fn remux_stream(url: String, headers: Vec<(String, String)>) -> Response {
+async fn remux_stream(url: String, headers: Vec<(String, String)>, start: f64) -> Response {
     let header_block = if headers.is_empty() {
         None
     } else {
@@ -279,7 +285,7 @@ async fn remux_stream(url: String, headers: Vec<(String, String)>) -> Response {
     let codecs = crate::iptv::probe_source(&ffprobe, &url, &header_block, Duration::from_secs(6))
         .await
         .unwrap_or_default();
-    let args = crate::iptv::ffmpeg_args(&url, &header_block, &codecs);
+    let args = crate::iptv::ffmpeg_args_with_start(&url, &header_block, &codecs, start);
     let ffmpeg = crate::iptv::resolve_binary("ffmpeg");
     let mut child = match Command::new(ffmpeg)
         .args(&args)
@@ -331,15 +337,24 @@ async fn torrent_raw_stream(
     state: &ServerState,
     handle: super::sources::StreamHandle,
     headers: &HeaderMap,
+    offset: f64,
 ) -> Response {
     let len = handle.torrent_len.unwrap_or(0);
     if len == 0 {
         return error_response(StatusCode::NOT_FOUND, "el torrent no tiene tamaño");
     }
-    let (start, end, partial) = match parse_range(headers.get(header::RANGE), len) {
-        Ok(range) => range,
-        Err(detail) => return error_response(StatusCode::RANGE_NOT_SATISFIABLE, detail),
-    };
+    let base = offset.max(0.0) as u64;
+    let (relative_start, relative_end, relative_partial) =
+        match parse_range(headers.get(header::RANGE), len) {
+            Ok(range) => range,
+            Err(detail) => return error_response(StatusCode::RANGE_NOT_SATISFIABLE, detail),
+        };
+    let start = base.saturating_add(relative_start);
+    let end = base.saturating_add(relative_end).min(len - 1);
+    if start >= len || start > end {
+        return error_response(StatusCode::RANGE_NOT_SATISFIABLE, "Range fuera de rango");
+    }
+    let partial = relative_partial || base > 0;
     let length = end - start + 1;
     let stream = match state.flux.torrent.open_stream(start).await {
         Ok(stream) => stream,

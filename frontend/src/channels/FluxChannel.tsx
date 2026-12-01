@@ -8,6 +8,7 @@ import {
   type FluxStream,
 } from "../api/client";
 import { Icon } from "../icons";
+import { MEDIA_SKINS, UI } from "../media/skins";
 
 function openFuentes() {
   window.dispatchEvent(new Event("catodo:open-settings"));
@@ -54,6 +55,10 @@ function Player({
   const torrent = state.torrent;
   const speed = torrent?.stats.live?.download_speed?.mbps ?? 0;
   const peers = torrent?.stats.live?.snapshot?.peer_stats?.live ?? 0;
+  const remux = Boolean(playback.remux);
+  const skin = MEDIA_SKINS[0];
+  const [startAt, setStartAt] = useState(remux ? state.resume_seconds : 0);
+  const mountedAt = useRef(Date.now());
   const lastSaved = useRef(0);
   const saveProgress = (video: HTMLVideoElement, force = false) => {
     if (!Number.isFinite(video.duration) || video.duration <= 0) {
@@ -62,10 +67,11 @@ function Player({
     const now = Date.now();
     if (!force && now - lastSaved.current < 5000) return Promise.resolve();
     lastSaved.current = now;
+    const base = remux ? startAt : 0;
     return api
       .command("flux", "progress", {
-        position: video.currentTime,
-        duration: video.duration,
+        position: base + video.currentTime,
+        duration: base + video.duration,
       })
       .catch(() => {});
   };
@@ -79,20 +85,35 @@ function Player({
           <span className="flux-eyebrow">FLUX · {playback.addon}</span>
           <h2>{playback.title}</h2>
         </div>
-        <span className="flux-health ok">{kindLabel(playback.kind as FluxStream["kind"])}</span>
+        <span className="flux-health ok" style={{ color: skin.accent }}>
+          {kindLabel(playback.kind as FluxStream["kind"])}
+        </span>
       </div>
       <video
-        key={playback.handle}
+        key={`${playback.handle}-${startAt}`}
         className="flux-video"
-        src={`/api/channels/flux/stream?handle=${encodeURIComponent(playback.handle)}`}
+        src={`/api/channels/flux/stream?handle=${encodeURIComponent(playback.handle)}&start=${startAt.toFixed(3)}`}
+        style={{ borderRadius: skin.panel.radius }}
         controls
         autoPlay
         playsInline
         onLoadedMetadata={(event) => {
+          if (remux) return;
           const video = event.currentTarget;
           const resume = state.resume_seconds;
           if (resume > 1 && Number.isFinite(video.duration) && resume < video.duration - 5) {
             video.currentTime = resume;
+          }
+        }}
+        onSeeking={(event) => {
+          if (!remux) return;
+          const video = event.currentTarget;
+          if (
+            Date.now() - mountedAt.current > 1000 &&
+            Math.abs(video.currentTime - startAt) > 1
+          ) {
+            mountedAt.current = Date.now();
+            setStartAt(video.currentTime);
           }
         }}
         onTimeUpdate={(event) => saveProgress(event.currentTarget)}
@@ -128,7 +149,10 @@ function Player({
       )}
       <div className="flux-player-bottom">
         {torrent && (
-          <span className="flux-torrent-stats">
+          <span
+            className="flux-torrent-stats"
+            style={{ color: skin.accent, fontSize: UI.smallFont }}
+          >
             P2P · {Math.round((torrent.progress ?? 0) * 100)}%
             {peers > 0 ? ` · ${peers} peers` : ""}
             {speed > 0 ? ` · ${speed.toFixed(1)} MB/s` : ""}

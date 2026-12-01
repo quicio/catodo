@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 use crate::store::Store;
 
-use super::torrent::TorrentEngine;
+use super::torrent::{TorrentBackend, TorrentEngine};
 
 const SOURCES_STORE: &str = "flux_sources";
 const PROGRESS_STORE: &str = "flux_progress";
@@ -182,7 +182,7 @@ pub struct FluxService {
     lock: Mutex<()>,
     handles: Mutex<HashMap<String, StreamHandle>>,
     manifests: Mutex<HashMap<String, CachedManifest>>,
-    pub torrent: Arc<TorrentEngine>,
+    pub torrent: Arc<dyn TorrentBackend>,
 }
 
 impl FluxService {
@@ -192,6 +192,23 @@ impl FluxService {
 
     pub fn new_with_timeout(data_dir: impl Into<std::path::PathBuf>, timeout: Duration) -> Self {
         let data_dir = data_dir.into();
+        let torrent = Arc::new(TorrentEngine::new(data_dir.clone())) as Arc<dyn TorrentBackend>;
+        Self::with_torrent_and_timeout(data_dir, torrent, timeout)
+    }
+
+    pub fn with_torrent(
+        data_dir: impl Into<std::path::PathBuf>,
+        torrent: Arc<dyn TorrentBackend>,
+    ) -> Self {
+        Self::with_torrent_and_timeout(data_dir, torrent, Duration::from_secs(15))
+    }
+
+    fn with_torrent_and_timeout(
+        data_dir: impl Into<std::path::PathBuf>,
+        torrent: Arc<dyn TorrentBackend>,
+        timeout: Duration,
+    ) -> Self {
+        let data_dir = data_dir.into();
         let http = reqwest::Client::builder()
             .user_agent(concat!("Catodo/", env!("CARGO_PKG_VERSION"), " (Flux)"))
             .connect_timeout(Duration::from_secs(5))
@@ -200,12 +217,12 @@ impl FluxService {
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
         Self {
-            store: Store::new(data_dir.clone()),
+            store: Store::new(data_dir),
             http,
             lock: Mutex::new(()),
             handles: Mutex::new(HashMap::new()),
             manifests: Mutex::new(HashMap::new()),
-            torrent: Arc::new(TorrentEngine::new(data_dir)),
+            torrent,
         }
     }
 

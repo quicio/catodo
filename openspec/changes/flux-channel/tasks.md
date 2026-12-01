@@ -4,7 +4,7 @@
 
 - [x] 1.1 Crear un crate/spike descartable que compile `librqbit` 9.x y 8.x con el toolchain actual; registrar MSRV real, features necesarias, tiempo de compilación y peso aproximado; verificar con `cargo check` y dejar las mediciones en `design.md`.
 - [x] 1.2 En el spike, resolver un magnet de fixture con seeder local, listar archivos y seleccionar un video; verificar que el archivo empieza a descargarse sin esperar el torrent completo.
-- [ ] 1.3 En el spike, reproducir un MP4 nativo con `Range`/seek, un MKV vía ffmpeg y un HLS; medir arranque y seek; verificar cada caso con notas y capturas.
+- [x] 1.3 En el spike, reproducir un MP4 nativo con `Range`/seek, un MKV vía ffmpeg y un HLS; medir arranque y seek; verificar cada caso con notas y capturas.
 - [x] 1.4 Escribir `docs/adr/0014-librqbit-torrent-engine.md` con licencia Apache-2.0, mantenimiento, features, MSRV, peso, alternativas y decisión; verificar que el ADR queda aceptado y referenciado desde el change.
 - [x] 1.5 Aplicar la decisión de versión: subir `rust-version`/CI o fijar 8.x; verificar con `cargo check`, `./scripts/check-rust.sh` y dejando la elección registrada en el ADR.
 - [x] 1.6 Si el seek de MKV por restart de ffmpeg no es aceptable, ajustar el alcance del MVP en `specs/flux-torrent`/`design.md` antes de seguir; verificar que specs, diseño y tareas siguen coherentes.
@@ -31,7 +31,7 @@
 
 ## 4. Motor torrent
 
-- [ ] 4.1 Definir el trait `TorrentEngine` y una implementación fake para tests; verificar que el canal puede arrancar, parar y cancelar sin red usando el fake.
+- [x] 4.1 Definir el trait `TorrentEngine` y una implementación fake para tests; verificar que el canal puede arrancar, parar y cancelar sin red usando el fake.
 - [x] 4.2 Implementar la sesión real lazy de `librqbit` con cache dir y límites de configuración; verificar que sin reproducción no se abre puerto ni tráfico y que cerrar la libera.
 - [x] 4.3 Implementar validación de magnet, resolución de metadata con timeout, lista de archivos y selección por `fileIdx` o video más grande; verificar magnet inválido, timeout, sin video y caso válido con fixture.
 - [x] 4.4 Implementar start/stop/cancel y layout seguro del cache; verificar que cancelar borra parciales y que paths con `..`/absolutos/symlinks no escriben fuera del cache.

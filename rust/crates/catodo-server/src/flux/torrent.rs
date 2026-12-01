@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
+use async_trait::async_trait;
 use librqbit::api::TorrentIdOrHash;
 use librqbit::{
     AddTorrent, AddTorrentOptions, AddTorrentResponse, ManagedTorrent, Session, TorrentStats,
@@ -21,6 +22,33 @@ use tokio::sync::{Mutex, RwLock};
 
 const VIDEO_EXTS: &[&str] = &["mp4", "m4v", "mkv", "webm", "avi", "mov"];
 const METADATA_TIMEOUT: Duration = Duration::from_secs(45);
+
+pub trait TorrentRead: AsyncRead + AsyncSeek + Send + Unpin {}
+impl<T: AsyncRead + AsyncSeek + Send + Unpin> TorrentRead for T {}
+
+#[async_trait]
+pub trait TorrentBackend: Send + Sync {
+    async fn activate(
+        &self,
+        info_hash: &str,
+        file_idx: Option<i64>,
+        sources: &[String],
+        title: &str,
+    ) -> Result<TorrentInfo>;
+    async fn activate_magnet(
+        &self,
+        magnet: &str,
+        file_idx: Option<i64>,
+        title: &str,
+    ) -> Result<TorrentInfo>;
+    async fn open_stream(&self, start: u64) -> Result<Box<dyn TorrentRead>>;
+    async fn snapshot(&self) -> Option<Value>;
+    async fn stop(&self);
+    async fn shutdown(&self);
+    fn set_peer_limit(&self, limit: usize);
+    fn set_cache_max_gb(&self, gigabytes: u64);
+    async fn set_cache_dir(&self, path: PathBuf);
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TorrentInfo {
@@ -381,6 +409,56 @@ fn collect_files(path: &Path, files: &mut Vec<CacheFile>) {
             len: metadata.len(),
             modified: metadata.modified().unwrap_or(std::time::UNIX_EPOCH),
         });
+    }
+}
+
+#[async_trait]
+impl TorrentBackend for TorrentEngine {
+    async fn activate(
+        &self,
+        info_hash: &str,
+        file_idx: Option<i64>,
+        sources: &[String],
+        title: &str,
+    ) -> Result<TorrentInfo> {
+        TorrentEngine::activate(self, info_hash, file_idx, sources, title).await
+    }
+
+    async fn activate_magnet(
+        &self,
+        magnet: &str,
+        file_idx: Option<i64>,
+        title: &str,
+    ) -> Result<TorrentInfo> {
+        TorrentEngine::activate_magnet(self, magnet, file_idx, title).await
+    }
+
+    async fn open_stream(&self, start: u64) -> Result<Box<dyn TorrentRead>> {
+        Ok(Box::new(TorrentEngine::open_stream(self, start).await?))
+    }
+
+    async fn snapshot(&self) -> Option<Value> {
+        TorrentEngine::snapshot(self).await
+    }
+
+    async fn stop(&self) {
+        TorrentEngine::stop(self).await
+    }
+
+    async fn shutdown(&self) {
+        TorrentEngine::shutdown(self).await
+    }
+
+    fn set_peer_limit(&self, limit: usize) {
+        TorrentEngine::set_peer_limit(self, limit)
+    }
+
+    fn set_cache_max_gb(&self, gigabytes: u64) {
+        TorrentEngine::set_cache_max_gb(self, gigabytes)
+    }
+
+    async fn set_cache_dir(&self, path: PathBuf) {
+        TorrentEngine::set_cache_dir(self, path).await
     }
 }
 

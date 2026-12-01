@@ -242,6 +242,7 @@ export interface FluxPlayback {
   title: string;
   addon: string;
   kind: string;
+  remux: boolean;
 }
 
 export interface FluxTorrentState {

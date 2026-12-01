@@ -9,7 +9,7 @@ pub mod api;
 pub mod sources;
 pub mod torrent;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -34,10 +34,27 @@ struct PlaybackState {
     title: String,
     addon: String,
     kind: String,
+    remux: bool,
 }
 
 fn progress_key(addon_id: &str, kind: &str, meta_id: &str, video_id: &str) -> String {
     format!("{addon_id}|{kind}|{meta_id}|{video_id}")
+}
+
+pub(crate) fn is_native_media(value: &str) -> bool {
+    let path = url::Url::parse(value)
+        .map(|url| url.path().to_string())
+        .unwrap_or_else(|_| value.to_string());
+    Path::new(&path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(|extension| {
+            matches!(
+                extension.to_ascii_lowercase().as_str(),
+                "mp4" | "m4v" | "webm"
+            )
+        })
+        .unwrap_or(false)
 }
 
 #[derive(Default)]
@@ -324,6 +341,7 @@ impl FluxChannel {
                     .url
                     .clone()
                     .ok_or_else(|| anyhow::anyhow!("la fuente no tiene URL"))?;
+                let remux = !is_native_media(&url);
                 let handle = self
                     .service
                     .create_stream_handle(url, stream.headers.clone(), stream.kind.clone())
@@ -334,6 +352,7 @@ impl FluxChannel {
                     title,
                     addon: stream.addon_name.clone(),
                     kind: stream.kind.clone(),
+                    remux,
                 });
                 session.stage = "playing".to_string();
                 session.error = None;
@@ -349,6 +368,7 @@ impl FluxChannel {
                     .torrent
                     .activate(&info_hash, stream.file_idx, &stream.sources, &title)
                     .await?;
+                let remux = !is_native_media(&info.file_name);
                 let handle = self
                     .service
                     .create_torrent_handle(info.file_id, info.file_len, info.file_name)
@@ -359,6 +379,7 @@ impl FluxChannel {
                     title,
                     addon: stream.addon_name.clone(),
                     kind: stream.kind.clone(),
+                    remux,
                 });
                 session.stage = "playing".to_string();
                 session.error = None;
@@ -386,6 +407,7 @@ impl FluxChannel {
             .activate_magnet(magnet, None, title)
             .await?;
         let key = format!("magnet|{}", info.info_hash);
+        let remux = !is_native_media(&info.file_name);
         let handle = self
             .service
             .create_torrent_handle(info.file_id, info.file_len, info.file_name)
@@ -396,6 +418,7 @@ impl FluxChannel {
             title: title.to_string(),
             addon: "Magnet".to_string(),
             kind: "torrent".to_string(),
+            remux,
         });
         session.progress_key = Some(key);
         session.last_magnet = Some(magnet.to_string());
@@ -614,5 +637,90 @@ impl Channel for FluxChannel {
         let path = dir.join(format!("{id}-{ordinal}.vtt"));
         tokio::fs::write(&path, vtt).await.ok()?;
         Some(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::flux::torrent::{TorrentBackend, TorrentInfo, TorrentRead};
+    use std::sync::atomic::AtomicUsize;
+
+    #[derive(Default)]
+    struct FakeTorrent {
+        stops: AtomicUsize,
+    }
+
+    #[async_trait]
+    impl TorrentBackend for FakeTorrent {
+        async fn activate(
+            &self,
+            _info_hash: &str,
+            _file_idx: Option<i64>,
+            _sources: &[String],
+            _title: &str,
+        ) -> anyhow::Result<TorrentInfo> {
+            Ok(fake_info())
+        }
+
+        async fn activate_magnet(
+            &self,
+            _magnet: &str,
+            _file_idx: Option<i64>,
+            _title: &str,
+        ) -> anyhow::Result<TorrentInfo> {
+            Ok(fake_info())
+        }
+
+        async fn open_stream(&self, _start: u64) -> anyhow::Result<Box<dyn TorrentRead>> {
+            anyhow::bail!("fake stream")
+        }
+
+        async fn snapshot(&self) -> Option<Value> {
+            Some(json!({"info_hash": "fake", "progress": 0.0}))
+        }
+
+        async fn stop(&self) {
+            self.stops.fetch_add(1, Ordering::SeqCst);
+        }
+
+        async fn shutdown(&self) {}
+
+        fn set_peer_limit(&self, _limit: usize) {}
+        fn set_cache_max_gb(&self, _gigabytes: u64) {}
+        async fn set_cache_dir(&self, _path: std::path::PathBuf) {}
+    }
+
+    fn fake_info() -> TorrentInfo {
+        TorrentInfo {
+            info_hash: "0123456789abcdef0123456789abcdef01234567".to_string(),
+            file_id: 0,
+            file_name: "fixture.mp4".to_string(),
+            file_len: 1024,
+            title: "Fake".to_string(),
+        }
+    }
+
+    #[tokio::test]
+    async fn fake_torrent_backend_starts_and_stops_without_network() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("catodo-flux-fake-{unique}"));
+        let fake = Arc::new(FakeTorrent::default());
+        let service = Arc::new(FluxService::with_torrent(dir, fake.clone()));
+        let channel = FluxChannel::new(service, EventBroker::new());
+        let mut args = Map::new();
+        args.insert(
+            "magnet".to_string(),
+            json!("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"),
+        );
+        channel.command("play_magnet", args).await.unwrap();
+        let state = channel.state().await.unwrap();
+        assert_eq!(state["stage"], "playing");
+        assert_eq!(state["playback"]["kind"], "torrent");
+        channel.command("stop", Map::new()).await.unwrap();
+        assert!(fake.stops.load(Ordering::SeqCst) > 0);
     }
 }
