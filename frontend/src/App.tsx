@@ -200,6 +200,11 @@ export default function App() {
           new CustomEvent("catodo:flux_sources_changed", { detail: event }),
         );
       }
+      if (event.event === "flux_home_changed") {
+        window.dispatchEvent(
+          new CustomEvent("catodo:flux_home_changed", { detail: event }),
+        );
+      }
       if (event.event === "flux_torrent_stats") {
         window.dispatchEvent(
           new CustomEvent("catodo:flux_torrent_stats", { detail: event }),

@@ -332,6 +332,35 @@ export interface FluxTracks {
   subtitles: FluxSubtitleTrack[];
 }
 
+export interface FluxHomeSettings {
+  catalog_keys: string[];
+  item_count: number;
+}
+
+export interface FluxHomeRow {
+  catalog: FluxCatalogRef;
+  items: FluxCatalogItem[];
+}
+
+export interface FluxHistoryEntry {
+  addon_id: string;
+  addon_name: string;
+  kind: string;
+  id: string;
+  video_id: string;
+  season?: number;
+  episode?: number;
+  episode_title?: string;
+  name: string;
+  poster?: string;
+  background?: string;
+  release_info?: string;
+  position: number;
+  duration: number;
+  watched: boolean;
+  updated_at: number;
+}
+
 export interface FluxState {
   id: string;
   name: string;
@@ -341,6 +370,10 @@ export interface FluxState {
   source_count: number;
   enabled_sources: number;
   catalogs: FluxCatalogRef[];
+  home_settings: FluxHomeSettings;
+  home_rows: FluxHomeRow[];
+  home_loading: boolean;
+  history: FluxHistoryEntry[];
   stage: "home" | "catalog" | "search" | "meta" | "playing" | string;
   query: string;
   items: FluxCatalogItem[];
@@ -494,6 +527,19 @@ export const api = {
       `/api/plugins/${id}/order`,
       { method: "POST", body: JSON.stringify({ order }) }
     ),
+  fluxHome: () =>
+    request<{ settings: FluxHomeSettings; catalogs: FluxCatalogRef[] }>(
+      "/api/flux/home"
+    ),
+  saveFluxHome: (settings: FluxHomeSettings) =>
+    request<{
+      ok: boolean;
+      settings: FluxHomeSettings;
+      catalogs: FluxCatalogRef[];
+    }>("/api/flux/home", {
+      method: "PUT",
+      body: JSON.stringify(settings),
+    }),
   fluxSources: () => request<FluxSourcesResponse>("/api/flux/sources"),
   fluxState: () => request<FluxState>("/api/channels/flux/state"),
   fluxTracks: (handle: string) =>

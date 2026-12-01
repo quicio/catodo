@@ -3,6 +3,7 @@ import {
   api,
   type FluxCatalogItem,
   type FluxCatalogRef,
+  type FluxHistoryEntry,
   type FluxMeta,
   type FluxState,
   type FluxStream,
@@ -10,7 +11,7 @@ import {
   type FluxAudioTrack,
 } from "../api/client";
 import { Icon } from "../icons";
-import { MEDIA_SKINS, UI, useMediaSkin } from "../media/skins";
+import { UI, useMediaSkin } from "../media/skins";
 
 function openFuentes() {
   window.dispatchEvent(new Event("catodo:open-settings"));
@@ -673,6 +674,63 @@ function ItemCard({
   );
 }
 
+function HistoryCard({
+  entry,
+  busy,
+  onOpen,
+}: {
+  entry: FluxHistoryEntry;
+  busy: boolean;
+  onOpen: () => void;
+}) {
+  const progress =
+    entry.duration > 0 ? Math.min(100, (entry.position / entry.duration) * 100) : 0;
+  const episode =
+    entry.season !== undefined && entry.episode !== undefined
+      ? `T${String(entry.season).padStart(2, "0")}E${String(entry.episode).padStart(2, "0")}`
+      : entry.kind === "series"
+        ? "Serie"
+        : "Película";
+  return (
+    <button
+      type="button"
+      className="flux-history-card"
+      onClick={onOpen}
+      disabled={busy}
+      aria-label={`Continuar ${entry.name}`}
+    >
+      <span className="flux-history-art">
+        {entry.background ? (
+          <img src={entry.background} alt="" loading="lazy" />
+        ) : entry.poster ? (
+          <img src={entry.poster} alt="" loading="lazy" />
+        ) : (
+          <span className="flux-item-placeholder">
+            <Icon name="play" size={20} strokeWidth={1.8} color="currentColor" />
+          </span>
+        )}
+        <span className="flux-history-badge">{episode}</span>
+        {!entry.watched && progress > 0 && (
+          <span className="flux-history-progress" aria-hidden="true">
+            <span style={{ width: `${progress}%` }} />
+          </span>
+        )}
+      </span>
+      <span className="flux-history-body">
+        <strong>{entry.name}</strong>
+        <small>
+          {entry.episode_title ||
+            (entry.watched
+              ? "Visto"
+              : entry.duration > 0
+                ? `${formatTime(entry.position)} de ${formatTime(entry.duration)}`
+                : "En curso")}
+        </small>
+      </span>
+    </button>
+  );
+}
+
 function MetaView({
   meta,
   state,
@@ -827,13 +885,16 @@ function MetaView({
 }
 
 export default function FluxChannel() {
-  const { skin, skinId, setSkin } = useMediaSkin();
+  const { skin } = useMediaSkin();
   const [state, setState] = useState<FluxState | null>(null);
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [magnet, setMagnet] = useState("");
+  const [showCatalogs, setShowCatalogs] = useState(false);
+  const [homeLoading, setHomeLoading] = useState(false);
+  const [homeRevision, setHomeRevision] = useState(0);
+  const homeRequested = useRef(false);
 
   const load = async () => {
     try {
@@ -842,15 +903,23 @@ export default function FluxChannel() {
       setError(next.error);
     } catch (cause) {
       setError(errorMessage(cause));
-    } finally {
-      setLoading(false);
     }
   };
 
   useEffect(() => {
     load();
-    const refresh = () => load();
+    const refresh = () => {
+      homeRequested.current = false;
+      setHomeRevision((revision) => revision + 1);
+      load();
+    };
     window.addEventListener("catodo:flux_sources_changed", refresh);
+    const onHome = () => {
+      homeRequested.current = false;
+      setHomeRevision((revision) => revision + 1);
+      load();
+    };
+    window.addEventListener("catodo:flux_home_changed", onHome);
     const onStats = (event: Event) => {
       const torrent = (
         event as CustomEvent<{ torrent: FluxState["torrent"] }>
@@ -864,10 +933,28 @@ export default function FluxChannel() {
     window.addEventListener("catodo:flux_playback_changed", onPlayback);
     return () => {
       window.removeEventListener("catodo:flux_sources_changed", refresh);
+      window.removeEventListener("catodo:flux_home_changed", onHome);
       window.removeEventListener("catodo:flux_torrent_stats", onStats);
       window.removeEventListener("catodo:flux_playback_changed", onPlayback);
     };
   }, []);
+
+  // Las filas del inicio se piden una vez al entrar al Home (o cuando cambia
+  // la configuración). El backend las resuelve en paralelo y las cachea en la
+  // sesión del canal.
+  useEffect(() => {
+    if (!state || state.stage !== "home") return;
+    if (state.catalogs.length === 0) return;
+    if (state.home_rows.length > 0 && homeRevision === 0) return;
+    if (homeRequested.current) return;
+    homeRequested.current = true;
+    setHomeLoading(true);
+    api
+      .command("flux", "refresh_home")
+      .then(() => load())
+      .catch((cause) => setError(errorMessage(cause)))
+      .finally(() => setHomeLoading(false));
+  }, [state?.stage, state?.catalogs.length, state?.home_rows.length, homeRevision]);
 
   const run = async (key: string, command: string, args: Record<string, unknown> = {}) => {
     setBusy(key);
@@ -884,6 +971,7 @@ export default function FluxChannel() {
 
   const search = () => {
     if (!query.trim()) return;
+    setShowCatalogs(false);
     run("search", "search", { query: query.trim() });
   };
 
@@ -900,6 +988,36 @@ export default function FluxChannel() {
       type: item.type,
       id: item.id,
     });
+
+  const resumeHistory = async (entry: FluxHistoryEntry) => {
+    setBusy(`history-${entry.id}`);
+    setError(null);
+    try {
+      await api.command("flux", "open_meta", {
+        source_id: entry.addon_id,
+        type: entry.kind,
+        id: entry.id,
+        name: entry.name,
+        addon_name: entry.addon_name,
+        poster: entry.poster,
+        background: entry.background,
+        release_info: entry.release_info,
+      });
+      if (entry.video_id && entry.video_id !== entry.id) {
+        await api.command("flux", "select_video", {
+          source_id: entry.addon_id,
+          type: entry.kind,
+          id: entry.video_id,
+        });
+      }
+      await load();
+    } catch (cause) {
+      setError(errorMessage(cause));
+      await load().catch(() => {});
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const selectVideo = (id: string) => {
     if (!state?.meta) return;
@@ -950,6 +1068,21 @@ export default function FluxChannel() {
   const meta = state?.meta ?? null;
   const items = state?.items ?? [];
   const stage = state?.stage ?? "home";
+  const homeRows = state?.home_rows ?? [];
+  const history = state?.history ?? [];
+  const spotlightItem =
+    homeRows
+      .flatMap((row) => row.items)
+      .find((item) => item.background || item.poster) ?? null;
+  const spotlightHistory = spotlightItem
+    ? null
+    : history.find((entry) => entry.background || entry.poster) ?? null;
+  const homeEmpty =
+    !homeLoading &&
+    !state?.home_loading &&
+    homeRows.length === 0 &&
+    catalogs.length > 0;
+  const loadingHome = homeLoading || Boolean(state?.home_loading);
 
   return (
     <div
@@ -962,7 +1095,7 @@ export default function FluxChannel() {
         } as CSSProperties
       }
     >
-      <header className="flux-header">
+      <header className="flux-header flux-topbar">
         <div className="flux-brand">
           <span className="flux-mark">
             <Icon name="play" size={20} strokeWidth={2} color="currentColor" />
@@ -972,22 +1105,33 @@ export default function FluxChannel() {
             <h1 className="flux-title">Flux</h1>
           </div>
         </div>
+        <form
+          className="flux-search flux-search-top"
+          onSubmit={(event) => {
+            event.preventDefault();
+            search();
+          }}
+        >
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Buscar en todas las fuentes…"
+            aria-label="Buscar en Flux"
+          />
+          <button type="submit" className="flux-button" disabled={busy !== null}>
+            {busy === "search" ? "Buscando…" : "Buscar"}
+          </button>
+        </form>
         <div className="flux-header-right">
-          <label className="flux-skin">
-            <span>SKIN</span>
-            <select value={skinId} onChange={(event) => setSkin(event.target.value)}>
-              {MEDIA_SKINS.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="flux-counter">
-            {loading
-              ? "CARGANDO"
-              : `${sources.length} ${sources.length === 1 ? "FUENTE" : "FUENTES"}`}
-          </div>
+          <button
+            type="button"
+            className="flux-icon-button"
+            aria-label="Ajustes de Cátodo Flux"
+            title="Ajustes de Cátodo Flux"
+            onClick={openFuentes}
+          >
+            <Icon name="settings" size={17} strokeWidth={1.8} color="currentColor" />
+          </button>
         </div>
       </header>
 
@@ -1035,56 +1179,19 @@ export default function FluxChannel() {
           </section>
         ) : (
           <>
-            <section className="flux-hero">
-              <div>
-                <span className="flux-eyebrow">DESCUBRIMIENTO ABIERTO</span>
-                <h2 className="flux-heading">Tu contenido, tus fuentes.</h2>
-                <p className="flux-copy">
-                  Flux conecta catálogos compatibles y reproduce directo o por BitTorrent,
-                  sin salir del kiosko.
-                </p>
-              </div>
-              <div className="flux-actions">
-                <button type="button" className="flux-button primary" onClick={openFuentes}>
-                  <Icon name="settings" size={16} strokeWidth={2} color="currentColor" />
-                  Administrar fuentes
-                </button>
-              </div>
-            </section>
-
-            <form
-              className="flux-search"
-              onSubmit={(event) => {
-                event.preventDefault();
-                search();
-              }}
-            >
-              <Icon name="play" size={16} strokeWidth={1.8} color="currentColor" />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Buscar en todas las fuentes…"
-                aria-label="Buscar en Flux"
-              />
-              <button type="submit" className="flux-button" disabled={busy !== null}>
-                {busy === "search" ? "Buscando…" : "Buscar"}
-              </button>
-            </form>
-
-            {error && (
-              <div className="flux-error" role="alert">
-                <Icon name="x" size={16} strokeWidth={2} color="currentColor" />
-                {error}
-              </div>
-            )}
-
-            {sources.length > 0 && catalogs.length > 0 && (
-              <section className="flux-section">
+            {showCatalogs ? (
+              <section className="flux-section flux-catalog-index">
                 <div className="flux-section-head">
-                  <span className="flux-eyebrow">CATÁLOGOS</span>
-                  <button type="button" className="flux-link" onClick={openFuentes}>
-                    Fuentes
+                  <button
+                    type="button"
+                    className="flux-back"
+                    onClick={() => setShowCatalogs(false)}
+                  >
+                    <span aria-hidden>←</span> Inicio
                   </button>
+                  <span className="flux-eyebrow">
+                    CATÁLOGOS · {catalogs.length}
+                  </span>
                 </div>
                 <div className="flux-catalog-grid">
                   {catalogs.map((catalog) => (
@@ -1092,7 +1199,10 @@ export default function FluxChannel() {
                       key={`${catalog.addon_id}-${catalog.type}-${catalog.id}`}
                       type="button"
                       className="flux-catalog"
-                      onClick={() => openCatalog(catalog)}
+                      onClick={() => {
+                        setShowCatalogs(false);
+                        openCatalog(catalog);
+                      }}
                       disabled={busy !== null}
                     >
                       <span className="flux-eyebrow">{catalog.addon_name}</span>
@@ -1102,32 +1212,13 @@ export default function FluxChannel() {
                   ))}
                 </div>
               </section>
-            )}
-
-            {sources.length > 0 && (
-              <section className="flux-section">
-                <MagnetCard
-                  value={magnet}
-                  onChange={setMagnet}
-                  onPlay={playMagnet}
-                  busy={busy === "magnet"}
-                />
-              </section>
-            )}
-
-            {sources.length > 0 && catalogs.length === 0 && (
-              <div className="flux-empty-line">
-                Las fuentes no declaran catálogos. Probá una búsqueda o agregá otra fuente.
-              </div>
-            )}
-
-            {sources.length === 0 && (
+            ) : sources.length === 0 ? (
               <section className="flux-onboarding">
                 <div className="flux-steps">
                   <article className="flux-step">
                     <span className="flux-step-num">01</span>
                     <h3>Agregá una fuente</h3>
-                    <p>Pegá la URL del manifest de un addon compatible desde Ajustes → Fuentes.</p>
+                    <p>Pegá la URL del manifest de un addon compatible desde Ajustes → Cátodo Flux.</p>
                   </article>
                   <article className="flux-step">
                     <span className="flux-step-num">02</span>
@@ -1140,13 +1231,223 @@ export default function FluxChannel() {
                     <p>Directo por HTTP o en streaming P2P con el motor BitTorrent integrado.</p>
                   </article>
                 </div>
-                <MagnetCard
-                  value={magnet}
-                  onChange={setMagnet}
-                  onPlay={playMagnet}
-                  busy={busy === "magnet"}
-                />
+                <details className="flux-advanced">
+                  <summary>Reproducir magnet manual</summary>
+                  <MagnetCard
+                    value={magnet}
+                    onChange={setMagnet}
+                    onPlay={playMagnet}
+                    busy={busy === "magnet"}
+                  />
+                </details>
               </section>
+            ) : (
+              <>
+                {error && (
+                  <div className="flux-error" role="alert">
+                    <Icon name="x" size={16} strokeWidth={2} color="currentColor" />
+                    {error}
+                  </div>
+                )}
+
+                {spotlightItem ? (
+                  <section
+                    className="flux-spotlight"
+                    style={
+                      spotlightItem.background || spotlightItem.poster
+                        ? {
+                            backgroundImage: `url(${
+                              spotlightItem.background || spotlightItem.poster
+                            })`,
+                          }
+                        : undefined
+                    }
+                  >
+                    <div className="flux-spotlight-shade" />
+                    <div className="flux-spotlight-copy">
+                      <span className="flux-eyebrow">{spotlightItem.addon_name}</span>
+                      <h2>{spotlightItem.name}</h2>
+                      <div className="flux-detail-meta">
+                        {spotlightItem.type}
+                        {spotlightItem.release_info
+                          ? ` · ${spotlightItem.release_info}`
+                          : ""}
+                      </div>
+                      {spotlightItem.description && (
+                        <p>{spotlightItem.description}</p>
+                      )}
+                      <div className="flux-actions">
+                        <button
+                          type="button"
+                          className="flux-button primary"
+                          disabled={busy !== null}
+                          onClick={() => openMeta(spotlightItem)}
+                        >
+                          <Icon name="play" size={15} strokeWidth={2} color="currentColor" />
+                          Ver
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+                ) : spotlightHistory ? (
+                  <section
+                    className="flux-spotlight"
+                    style={
+                      spotlightHistory.background || spotlightHistory.poster
+                        ? {
+                            backgroundImage: `url(${
+                              spotlightHistory.background || spotlightHistory.poster
+                            })`,
+                          }
+                        : undefined
+                    }
+                  >
+                    <div className="flux-spotlight-shade" />
+                    <div className="flux-spotlight-copy">
+                      <span className="flux-eyebrow">ÚLTIMO VISTO</span>
+                      <h2>{spotlightHistory.name}</h2>
+                      <div className="flux-detail-meta">
+                        {spotlightHistory.season !== undefined &&
+                        spotlightHistory.episode !== undefined
+                          ? `T${String(spotlightHistory.season).padStart(2, "0")}E${String(
+                              spotlightHistory.episode,
+                            ).padStart(2, "0")}`
+                          : spotlightHistory.kind}
+                      </div>
+                      <div className="flux-actions">
+                        <button
+                          type="button"
+                          className="flux-button primary"
+                          disabled={busy !== null}
+                          onClick={() => resumeHistory(spotlightHistory)}
+                        >
+                          Reanudar
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+                ) : loadingHome ? (
+                  <div className="flux-spotlight flux-skeleton-hero" aria-hidden="true" />
+                ) : null}
+
+                {history.length > 0 && (
+                  <section className="flux-section flux-row-section">
+                    <div className="flux-row-head">
+                      <h3 className="flux-row-title">Últimos vistos</h3>
+                    </div>
+                    <div className="flux-history-track">
+                      {history.map((entry) => (
+                        <HistoryCard
+                          key={`${entry.kind}-${entry.id}`}
+                          entry={entry}
+                          busy={busy !== null}
+                          onOpen={() => resumeHistory(entry)}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {loadingHome && homeRows.length === 0
+                  ? Array.from({ length: 2 }).map((_, row) => (
+                      <section
+                        className="flux-section flux-row-section"
+                        key={`skeleton-${row}`}
+                        aria-hidden="true"
+                      >
+                        <div className="flux-row-head">
+                          <span className="flux-skeleton-title" />
+                        </div>
+                        <div className="flux-row-track">
+                          {Array.from({ length: 7 }).map((__, index) => (
+                            <span
+                              className="flux-skeleton-poster"
+                              key={`skeleton-${row}-${index}`}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    ))
+                  : homeRows.map((row) => (
+                      <section
+                        className="flux-section flux-row-section"
+                        key={`${row.catalog.addon_id}-${row.catalog.type}-${row.catalog.id}`}
+                      >
+                        <div className="flux-row-head">
+                          <button
+                            type="button"
+                            className="flux-row-title"
+                            onClick={() => openCatalog(row.catalog)}
+                          >
+                            {row.catalog.name}
+                          </button>
+                          <span className="flux-row-source">
+                            {row.catalog.addon_name} ·{" "}
+                            {row.catalog.type === "movie"
+                              ? "Películas"
+                              : row.catalog.type === "series"
+                                ? "Series"
+                                : row.catalog.type}
+                          </span>
+                          <button
+                            type="button"
+                            className="flux-link"
+                            onClick={() => openCatalog(row.catalog)}
+                          >
+                            Ver todo
+                          </button>
+                        </div>
+                        <div className="flux-row-track">
+                          {row.items.map((item) => (
+                            <ItemCard
+                              key={`${item.addon_id}-${item.id}`}
+                              item={item}
+                              busy={busy !== null}
+                              onOpen={() => openMeta(item)}
+                            />
+                          ))}
+                        </div>
+                      </section>
+                    ))}
+
+                {homeEmpty && (
+                  <div className="flux-home-empty">
+                    <strong>No hay filas en el inicio</strong>
+                    <span>Elegí qué catálogos mostrar desde los ajustes del canal.</span>
+                    <button type="button" className="flux-button" onClick={openFuentes}>
+                      Elegir catálogos
+                    </button>
+                  </div>
+                )}
+
+                {sources.length > 0 && catalogs.length === 0 && (
+                  <div className="flux-empty-line">
+                    Las fuentes no declaran catálogos. Probá una búsqueda o agregá otra fuente.
+                  </div>
+                )}
+
+                {catalogs.length > 0 && (
+                  <div className="flux-home-footer">
+                    <button
+                      type="button"
+                      className="flux-button"
+                      onClick={() => setShowCatalogs(true)}
+                    >
+                      Ver todos los catálogos
+                    </button>
+                  </div>
+                )}
+
+                <details className="flux-advanced">
+                  <summary>Reproducir magnet manual</summary>
+                  <MagnetCard
+                    value={magnet}
+                    onChange={setMagnet}
+                    onPlay={playMagnet}
+                    busy={busy === "magnet"}
+                  />
+                </details>
+              </>
             )}
           </>
         )}

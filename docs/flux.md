@@ -42,6 +42,43 @@ Endpoints (local-only):
 
 Alta/edición/borrado publican `flux_sources_changed`.
 
+## Inicio
+
+El Home de Flux muestra un destacado, la fila **Últimos vistos** y filas
+horizontales de catálogos. No muestra la grilla completa de catálogos: queda
+detrás de **Ver todos los catálogos**.
+
+La selección de filas se guarda en `<data_dir>/flux_home.json`:
+
+```json
+{
+  "catalog_keys": ["addonId|movie|netflix"],
+  "item_count": 14
+}
+```
+
+- Claves de catálogo: `addonId|type|id`.
+- Sin configuración guardada se usan los primeros 4 catálogos habilitados.
+- Hasta 8 filas y entre 6 y 24 elementos por fila.
+- `GET /api/flux/home` devuelve `{ settings, catalogs }`.
+- `PUT /api/flux/home` valida y persiste; publica `flux_home_changed`.
+- El comando `refresh_home` resuelve las filas en paralelo y las deja en la
+  sesión del canal. El frontend lo pide al entrar al Home, así abrir el canal no
+  espera a los addons.
+
+## Últimos vistos
+
+`<data_dir>/flux_history.json` guarda por título el último episodio visto:
+
+- `addon_id`, `addon_name`, `kind`, `id`, `video_id`, temporada/episodio,
+  título del episodio, nombre, poster, background, posición, duración, visto y
+  `updated_at`.
+- Se actualiza desde `progress` (cada 5 s, pausa, seek y fin).
+- Se deduplica por `kind|id`: para series queda el último episodio.
+- `state.history` devuelve hasta 20 títulos, más recientes primero.
+- Al hacer clic, el frontend abre la ficha y selecciona el episodio guardado;
+  el reproductor retoma desde `resume_seconds`.
+
 ## Protocolo de addons
 
 Soportado:
@@ -75,6 +112,8 @@ falta una fuente de metadata como Cinemeta para listar episodios.
 
 - `sources`, `source_count`, `enabled_sources`.
 - `catalogs`: catálogos de fuentes habilitadas.
+- `home_settings`, `home_rows` y `home_loading`: filas del inicio.
+- `history`: últimos títulos vistos, con progreso.
 - `stage`: `home`, `catalog`, `search`, `meta` o `playing`.
 - `query`, `items`, `selected_catalog`.
 - `meta`, `selected_video`, `streams`, `subtitles`, `selected_subtitle`.
@@ -89,6 +128,7 @@ falta una fuente de metadata como Cinemeta para listar episodios.
 
 | comando | args | efecto |
 |---|---|---|
+| `refresh_home` | — | resuelve las filas del inicio y las guarda en la sesión |
 | `search` | `query` | busca en todas las fuentes con extra `search` |
 | `open_catalog` | `source_id`, `type`, `id` | abre un catálogo |
 | `open_meta` | `source_id`, `type`, `id` | abre ficha, streams y subtítulos |
@@ -159,7 +199,8 @@ aceptan URLs arbitrarias.
 `<data_dir>/flux_progress.json` guarda posición por
 `addon|tipo|metaId|videoId` (o `magnet|infoHash`), con cap de 200 entradas.
 Se guarda en pausa, seek, cada 5 s y al terminar. Al 95% se marca visto y el
-próximo inicio arranca desde cero.
+próximo inicio arranca desde cero. Cada guardado también actualiza
+`flux_history.json` para la fila **Últimos vistos**.
 
 ## Motor BitTorrent
 

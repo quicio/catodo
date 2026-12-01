@@ -121,6 +121,58 @@ Flux SHALL reuse the existing media player chrome for play/pause, seek, volume, 
 - **WHEN** the operator leaves playback
 - **THEN** Flux stops the active stream or torrent and returns to the source list, preserving the selected meta.
 
+### Requirement: Streaming Home
+
+Flux SHALL present its Home as a streaming surface with a spotlight, a recently
+watched row and horizontal rows for configured catalogs. The full catalog grid
+SHALL live behind a `Ver todos los catálogos` action. The operator SHALL persist
+which catalogs appear and how many items each row shows, up to 8 rows and 6–24
+items, defaulting to the first four enabled catalogs.
+
+#### Scenario: Configured rows
+
+- **WHEN** the operator selects Netflix movies and series in the Flux settings
+- **THEN** the Home shows a Netflix movie row and a Netflix series row, each with the configured item count.
+
+#### Scenario: Empty selection
+
+- **WHEN** the operator removes every catalog from the Home configuration
+- **THEN** the Home shows no catalog rows and offers a shortcut to choose catalogs again.
+
+#### Scenario: Default rows
+
+- **WHEN** no Home configuration has been saved and several catalogs are available
+- **THEN** the first four enabled catalogs become the initial rows.
+
+#### Scenario: Open the full catalog index
+
+- **WHEN** the operator activates `Ver todos los catálogos`
+- **THEN** Flux shows the full catalog grid with a way back to the Home.
+
+### Requirement: Recently watched
+
+Flux SHALL persist a recently watched history from progress updates, including
+addon, type, title id, video/episode id, season/episode, title, artwork,
+position, duration, watched flag and update time. It SHALL deduplicate by
+title, keeping the latest episode for series, SHALL return at most 20 entries
+newest-first, and SHALL let the operator reopen the saved title and episode from
+the Home row.
+
+#### Scenario: Watch a movie and return later
+
+- **WHEN** playback saves progress for a movie
+- **THEN** the movie appears in `Últimos vistos` with its progress and opening it returns to the saved position.
+
+#### Scenario: Series keeps the latest episode
+
+- **WHEN** several episodes of the same series have been watched
+- **THEN** the history contains only the most recent episode of that series.
+
+#### Scenario: Watched entry
+
+- **WHEN** a title reaches 95% or ends
+- **THEN** its history entry is marked watched and remains available without a progress bar.
+
 ### Requirement: Progress and resume
 
 Flux SHALL persist playback position per addon, type, meta id and video id, save it on pause, seek, close and periodically during playback, and offer to resume. It SHALL mark an item watched at 95% and SHALL bound the number of persisted entries.

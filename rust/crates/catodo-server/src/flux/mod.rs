@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use catodo_domain::ChannelInfo;
+use futures_util::future::join_all;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -27,7 +28,10 @@ use crate::channels::Channel;
 use crate::events::EventBroker;
 
 pub use addons::{CatalogItem, CatalogRef, FluxMeta, FluxStream, FluxSubtitle, MetaVideo};
-pub use sources::{FluxManifest, FluxResource, FluxService, FluxSource, SourceHealth};
+pub use sources::{
+    FluxHomeSettings, FluxManifest, FluxResource, FluxService, FluxSource, HistoryEntry,
+    SourceHealth,
+};
 
 #[derive(Debug, Clone, Serialize)]
 struct PlaybackState {
@@ -40,6 +44,13 @@ struct PlaybackState {
 
 fn progress_key(addon_id: &str, kind: &str, meta_id: &str, video_id: &str) -> String {
     format!("{addon_id}|{kind}|{meta_id}|{video_id}")
+}
+
+fn now_seconds() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64
 }
 
 pub(crate) fn is_native_media(value: &str) -> bool {
@@ -58,11 +69,19 @@ pub(crate) fn is_native_media(value: &str) -> bool {
         .unwrap_or(false)
 }
 
+#[derive(Debug, Clone, Serialize)]
+struct HomeRow {
+    catalog: CatalogRef,
+    items: Vec<CatalogItem>,
+}
+
 #[derive(Default)]
 struct FluxSession {
     stage: String,
     query: String,
     items: Vec<CatalogItem>,
+    home_rows: Vec<HomeRow>,
+    home_loading: bool,
     selected_catalog: Option<CatalogRef>,
     meta: Option<FluxMeta>,
     selected_video: Option<String>,
@@ -101,11 +120,52 @@ impl FluxChannel {
     }
 
     fn build_catalogs(&self) -> Vec<CatalogRef> {
-        self.service
-            .enabled_sources()
-            .iter()
-            .flat_map(addons::catalogs_for)
-            .collect()
+        self.service.catalogs()
+    }
+
+    /// Carga en paralelo las filas configuradas para el inicio. El frontend lo
+    /// pide al entrar al canal; así abrir Flux no bloquea esperando addons.
+    async fn refresh_home(&self) -> anyhow::Result<()> {
+        let catalogs = self.build_catalogs();
+        let settings = self.service.home_settings(&catalogs);
+        let selected: Vec<CatalogRef> = catalogs
+            .into_iter()
+            .filter(|catalog| {
+                settings
+                    .catalog_keys
+                    .contains(&addons::catalog_key(catalog))
+            })
+            .collect();
+        {
+            let mut session = self.session.lock().await;
+            session.home_loading = !selected.is_empty();
+            if selected.is_empty() {
+                session.home_rows.clear();
+            }
+        }
+        let item_count = settings.item_count;
+        let rows: Vec<HomeRow> = join_all(selected.into_iter().map(|catalog| {
+            let service = self.service.clone();
+            async move {
+                let source = service.source(&catalog.addon_id)?;
+                let mut items = addons::fetch_catalog(&service, &source, &catalog, &[])
+                    .await
+                    .ok()?;
+                items.truncate(item_count);
+                if items.is_empty() {
+                    return None;
+                }
+                Some(HomeRow { catalog, items })
+            }
+        }))
+        .await
+        .into_iter()
+        .flatten()
+        .collect();
+        let mut session = self.session.lock().await;
+        session.home_rows = rows;
+        session.home_loading = false;
+        Ok(())
     }
 
     async fn start_stats_loop(&self) {
@@ -235,7 +295,35 @@ impl FluxChannel {
                 .iter()
                 .find(|item| item.id == id && item.kind == kind)
                 .cloned()
-        };
+        }
+        .or_else(|| {
+            let name = args.get("name").and_then(Value::as_str)?;
+            Some(CatalogItem {
+                addon_id: source_id.to_string(),
+                addon_name: args
+                    .get("addon_name")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                catalog_id: String::new(),
+                kind: kind.to_string(),
+                id: id.to_string(),
+                name: name.to_string(),
+                poster: args
+                    .get("poster")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+                background: args
+                    .get("background")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+                description: None,
+                release_info: args
+                    .get("release_info")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+            })
+        });
         {
             let mut session = self.session.lock().await;
             session.stage = "meta".to_string();
@@ -502,13 +590,47 @@ impl FluxChannel {
     async fn progress(&self, args: &Map<String, Value>) -> anyhow::Result<()> {
         let position = args.get("position").and_then(Value::as_f64).unwrap_or(0.0);
         let duration = args.get("duration").and_then(Value::as_f64).unwrap_or(0.0);
-        let key = {
+        let (key, meta, selected_video) = {
             let session = self.session.lock().await;
-            session.progress_key.clone()
+            (
+                session.progress_key.clone(),
+                session.meta.clone(),
+                session.selected_video.clone(),
+            )
         };
-        if let Some(key) = key {
-            self.service.save_progress(&key, position, duration).await?;
+        let Some(key) = key else {
+            return Ok(());
+        };
+        self.service.save_progress(&key, position, duration).await?;
+        let Some(meta) = meta else {
+            return Ok(());
+        };
+        if position <= 0.0 || duration <= 0.0 {
+            return Ok(());
         }
+        let bounded = position.max(0.0).min(duration);
+        let video = selected_video
+            .as_deref()
+            .and_then(|id| meta.videos.iter().find(|video| video.id == id));
+        let entry = HistoryEntry {
+            addon_id: meta.addon_id.clone(),
+            addon_name: meta.addon_name.clone(),
+            kind: meta.kind.clone(),
+            id: meta.id.clone(),
+            video_id: selected_video.clone().unwrap_or_else(|| meta.id.clone()),
+            season: video.and_then(|video| video.season),
+            episode: video.and_then(|video| video.episode),
+            episode_title: video.and_then(|video| video.title.clone()),
+            name: meta.name.clone(),
+            poster: meta.poster.clone(),
+            background: meta.background.clone(),
+            release_info: meta.release_info.clone(),
+            position: bounded,
+            duration,
+            watched: bounded / duration >= 0.95,
+            updated_at: now_seconds(),
+        };
+        self.service.record_history(&key, entry).await?;
         Ok(())
     }
 
@@ -582,6 +704,8 @@ impl Channel for FluxChannel {
         let sources = self.service.list();
         let enabled_sources = sources.iter().filter(|source| source.enabled).count();
         let catalogs = self.build_catalogs();
+        let home_settings = self.service.home_settings(&catalogs);
+        let history = self.service.history();
         let torrent = self.service.torrent.snapshot().await;
         let session = self.session.lock().await;
         let resume_seconds = session
@@ -599,6 +723,10 @@ impl Channel for FluxChannel {
             "source_count": sources.len(),
             "enabled_sources": enabled_sources,
             "catalogs": catalogs,
+            "home_settings": home_settings,
+            "home_rows": session.home_rows,
+            "home_loading": session.home_loading,
+            "history": history,
             "stage": session.stage,
             "query": session.query,
             "items": session.items,
@@ -632,6 +760,7 @@ impl Channel for FluxChannel {
                     .to_string();
                 self.search(query).await
             }
+            "refresh_home" => self.refresh_home().await,
             "open_catalog" => self.open_catalog(&args).await,
             "open_meta" => self.open_meta(&args).await,
             "select_video" => self.select_video(&args).await,

@@ -61,6 +61,58 @@ fn publish_sources(state: &ServerState, sources: &[FluxSource]) {
     }));
 }
 
+pub async fn get_home(
+    State(state): State<ServerState>,
+    Extension(origin): Extension<RequestOrigin>,
+) -> FluxResult {
+    ensure_local(origin)?;
+    let catalogs = state.flux.catalogs();
+    let settings = state.flux.home_settings(&catalogs);
+    Ok(Json(json!({ "settings": settings, "catalogs": catalogs })))
+}
+
+pub async fn put_home(
+    State(state): State<ServerState>,
+    Extension(origin): Extension<RequestOrigin>,
+    Json(payload): Json<Value>,
+) -> FluxResult {
+    ensure_local(origin)?;
+    let catalogs = state.flux.catalogs();
+    let keys: Vec<String> = payload
+        .get("catalog_keys")
+        .and_then(Value::as_array)
+        .map(|keys| {
+            keys.iter()
+                .filter_map(Value::as_str)
+                .filter(|key| {
+                    catalogs
+                        .iter()
+                        .any(|catalog| super::addons::catalog_key(catalog) == *key)
+                })
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    let item_count = payload
+        .get("item_count")
+        .and_then(Value::as_u64)
+        .unwrap_or(14) as usize;
+    let settings = state
+        .flux
+        .save_home_settings(keys, item_count)
+        .await
+        .map_err(flux_error)?;
+    state.broker.publish(json!({
+        "event": "flux_home_changed",
+        "settings": settings,
+    }));
+    Ok(Json(json!({
+        "ok": true,
+        "settings": settings,
+        "catalogs": catalogs,
+    })))
+}
+
 pub async fn list_sources(
     State(state): State<ServerState>,
     Extension(origin): Extension<RequestOrigin>,

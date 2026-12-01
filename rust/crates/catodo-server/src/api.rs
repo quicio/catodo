@@ -97,6 +97,10 @@ pub fn router(state: ServerState) -> Router {
         .route("/api/plugins/{plugin_id}/disable", post(disable_plugin))
         .route("/api/plugins/{plugin_id}/order", post(plugins::set_order))
         .route(
+            "/api/flux/home",
+            get(crate::flux::api::get_home).put(crate::flux::api::put_home),
+        )
+        .route(
             "/api/flux/sources",
             get(crate::flux::api::list_sources).post(crate::flux::api::add_source),
         )

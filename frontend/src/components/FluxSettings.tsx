@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import { api, type FluxSource } from "../api/client";
+import {
+  api,
+  type FluxCatalogRef,
+  type FluxHomeSettings,
+  type FluxSource,
+} from "../api/client";
 import { Icon } from "../icons";
+import { MEDIA_SKINS, useMediaSkin } from "../media/skins";
+
+function catalogKey(catalog: FluxCatalogRef): string {
+  return `${catalog.addon_id}|${catalog.type}|${catalog.id}`;
+}
 
 const sectionLabel: CSSProperties = {
   fontSize: 10,
@@ -60,6 +70,7 @@ function healthText(source: FluxSource): string {
 }
 
 export default function FluxSettings() {
+  const { skinId, setSkin } = useMediaSkin();
   const [sources, setSources] = useState<FluxSource[]>([]);
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -69,15 +80,23 @@ export default function FluxSettings() {
   const [cacheMaxGb, setCacheMaxGb] = useState("20");
   const [maxPeers, setMaxPeers] = useState("60");
   const [seedEnabled, setSeedEnabled] = useState(false);
+  const [homeSettings, setHomeSettings] = useState<FluxHomeSettings | null>(null);
+  const [catalogs, setCatalogs] = useState<FluxCatalogRef[]>([]);
 
   const refresh = useCallback(async () => {
     try {
-      const [result, config] = await Promise.all([api.fluxSources(), api.config()]);
+      const [result, config, home] = await Promise.all([
+        api.fluxSources(),
+        api.config(),
+        api.fluxHome(),
+      ]);
       setSources(result.sources);
       setCacheDir(String(config.flux_cache_dir ?? ""));
       setCacheMaxGb(String(config.flux_cache_max_gb ?? 20));
       setMaxPeers(String(config.flux_max_peers ?? 60));
       setSeedEnabled(config.flux_seed_enabled === true);
+      setHomeSettings(home.settings);
+      setCatalogs(home.catalogs);
       setError(null);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -91,7 +110,11 @@ export default function FluxSettings() {
   useEffect(() => {
     const onChanged = () => refresh();
     window.addEventListener("catodo:flux_sources_changed", onChanged);
-    return () => window.removeEventListener("catodo:flux_sources_changed", onChanged);
+    window.addEventListener("catodo:flux_home_changed", onChanged);
+    return () => {
+      window.removeEventListener("catodo:flux_sources_changed", onChanged);
+      window.removeEventListener("catodo:flux_home_changed", onChanged);
+    };
   }, [refresh]);
 
   const run = async (
@@ -149,6 +172,28 @@ export default function FluxSettings() {
     );
   };
 
+  const saveHome = (patch: Partial<FluxHomeSettings>) => {
+    if (!homeSettings) return;
+    const next = { ...homeSettings, ...patch };
+    setHomeSettings(next);
+    run("home", () => api.saveFluxHome(next), "Inicio actualizado.");
+  };
+
+  const toggleHomeCatalog = (catalog: FluxCatalogRef) => {
+    if (!homeSettings) return;
+    const key = catalogKey(catalog);
+    const selected = homeSettings.catalog_keys.includes(key);
+    if (!selected && homeSettings.catalog_keys.length >= 8) {
+      setError("Podés elegir hasta 8 catálogos para el inicio.");
+      return;
+    }
+    saveHome({
+      catalog_keys: selected
+        ? homeSettings.catalog_keys.filter((value) => value !== key)
+        : [...homeSettings.catalog_keys, key],
+    });
+  };
+
   const move = (source: FluxSource, delta: number) => {
     const index = sources.findIndex((item) => item.id === source.id);
     const target = index + delta;
@@ -191,6 +236,143 @@ export default function FluxSettings() {
           Fuentes de addons y motor P2P del canal Flux. Se valida el manifest al
           agregar; no se ejecuta código de terceros.
         </div>
+      </div>
+
+      <div style={sectionLabel}>SKIN DEL CANAL</div>
+      <div style={{ padding: "0 4px 4px" }}>
+        <label className="flux-skin">
+          <span>SKIN</span>
+          <select value={skinId} onChange={(event) => setSkin(event.target.value)}>
+            {MEDIA_SKINS.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div style={sectionLabel}>INICIO</div>
+      <div style={{ display: "grid", gap: 8, padding: "0 4px 4px" }}>
+        {catalogs.length === 0 ? (
+          <div style={{ fontSize: 11, color: "var(--text-dim)", opacity: 0.8 }}>
+            Las fuentes habilitadas no declaran catálogos.
+          </div>
+        ) : (
+          <>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+                gap: 6,
+              }}
+            >
+              {catalogs.map((catalog) => {
+                const key = catalogKey(catalog);
+                const selected = homeSettings?.catalog_keys.includes(key) ?? false;
+                return (
+                  <label
+                    key={key}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 7,
+                      minWidth: 0,
+                      padding: "7px 9px",
+                      border: `1px solid ${
+                        selected
+                          ? "color-mix(in srgb, var(--accent) 55%, var(--border))"
+                          : "var(--border)"
+                      }`,
+                      borderRadius: "var(--radius-sm)",
+                      background: selected
+                        ? "color-mix(in srgb, var(--accent) 9%, transparent)"
+                        : "transparent",
+                      color: selected ? "var(--text)" : "var(--text-dim)",
+                      fontSize: 11,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      onChange={() => toggleHomeCatalog(catalog)}
+                    />
+                    <span
+                      style={{
+                        minWidth: 0,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                      title={`${catalog.name} · ${catalog.addon_name}`}
+                    >
+                      {catalog.name}
+                      <span
+                        style={{
+                          display: "block",
+                          fontFamily: "var(--font-mono)",
+                          fontSize: 9,
+                          color: "var(--text-dim)",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {catalog.addon_name}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                flexWrap: "wrap",
+                fontSize: 11,
+                color: "var(--text-dim)",
+              }}
+            >
+              <span style={{ fontFamily: "var(--font-mono)", fontSize: 10 }}>
+                {homeSettings?.catalog_keys.length ?? 0} / 8 filas
+              </span>
+              <label style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                Elementos
+                <select
+                  value={homeSettings?.item_count ?? 14}
+                  onChange={(event) =>
+                    saveHome({ item_count: Number(event.target.value) })
+                  }
+                  style={{
+                    padding: "5px 7px",
+                    border: "1px solid var(--border)",
+                    borderRadius: "var(--radius-sm)",
+                    background: "var(--surface)",
+                    color: "var(--text)",
+                    fontFamily: "var(--font-mono)",
+                    fontSize: 10.5,
+                  }}
+                >
+                  {[8, 12, 16, 24].map((count) => (
+                    <option key={count} value={count}>
+                      {count}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                style={buttonStyle}
+                disabled={busy !== null || (homeSettings?.catalog_keys.length ?? 0) === 0}
+                onClick={() => saveHome({ catalog_keys: [] })}
+              >
+                Ninguno
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
       <div style={sectionLabel}>AGREGAR FUENTE</div>

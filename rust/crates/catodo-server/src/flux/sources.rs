@@ -4,7 +4,7 @@
 //! endpoints; this module only fetches and normalizes their manifest. Resource
 //! requests (catalog/meta/stream/subtitles) land in later slices.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -19,11 +19,16 @@ use uuid::Uuid;
 
 use crate::store::Store;
 
+use super::addons::{catalog_key, catalogs_for, CatalogRef};
 use super::torrent::{TorrentBackend, TorrentEngine};
 
 const SOURCES_STORE: &str = "flux_sources";
 const PROGRESS_STORE: &str = "flux_progress";
+const HISTORY_STORE: &str = "flux_history";
+const HOME_STORE: &str = "flux_home";
 const MAX_PROGRESS: usize = 200;
+const MAX_HISTORY: usize = 100;
+const MAX_HOME_ROWS: usize = 8;
 const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
 const SUPPORTED_RESOURCES: &[&str] = &["catalog", "meta", "stream", "subtitles"];
 
@@ -109,6 +114,49 @@ pub struct ProgressEntry {
     pub duration: f64,
     pub watched: bool,
     pub updated_at: i64,
+}
+
+/// One title recently watched, ready for the Home "Últimos vistos" row.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HistoryEntry {
+    pub addon_id: String,
+    pub addon_name: String,
+    pub kind: String,
+    pub id: String,
+    pub video_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub season: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub episode: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub episode_title: Option<String>,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub poster: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_info: Option<String>,
+    pub position: f64,
+    pub duration: f64,
+    pub watched: bool,
+    pub updated_at: i64,
+}
+
+/// Which catalog rows appear on the Flux Home and how many items each shows.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FluxHomeSettings {
+    pub catalog_keys: Vec<String>,
+    pub item_count: usize,
+}
+
+impl Default for FluxHomeSettings {
+    fn default() -> Self {
+        Self {
+            catalog_keys: Vec::new(),
+            item_count: 14,
+        }
+    }
 }
 
 /// Short-lived handle for a playable source. The frontend only sees the token;
@@ -357,6 +405,106 @@ impl FluxService {
         self.store
             .save(PROGRESS_STORE, &json!({ "entries": entries }))
             .await
+    }
+
+    pub async fn record_history(&self, key: &str, entry: HistoryEntry) -> anyhow::Result<()> {
+        let _guard = self.lock.lock().await;
+        let mut entries = self.load_history();
+        entries.insert(key.to_string(), entry);
+        if entries.len() > MAX_HISTORY {
+            let mut ordered: Vec<_> = entries.into_iter().collect();
+            ordered.sort_by_key(|(_, entry)| entry.updated_at);
+            entries = ordered
+                .split_off(ordered.len() - MAX_HISTORY)
+                .into_iter()
+                .collect();
+        }
+        self.store
+            .save(HISTORY_STORE, &json!({ "entries": entries }))
+            .await
+    }
+
+    /// Recently watched titles, newest first and deduplicated per title. For
+    /// series the latest episode wins, so the row does not fill with episodes.
+    pub fn history(&self) -> Vec<HistoryEntry> {
+        let mut entries: Vec<HistoryEntry> = self.load_history().into_values().collect();
+        entries.sort_by_key(|entry| std::cmp::Reverse(entry.updated_at));
+        let mut seen = HashSet::new();
+        entries.retain(|entry| seen.insert(format!("{}|{}", entry.kind, entry.id)));
+        entries.truncate(20);
+        entries
+    }
+
+    fn load_history(&self) -> HashMap<String, HistoryEntry> {
+        let value = self.store.load(HISTORY_STORE, json!({ "entries": {} }));
+        value
+            .get("entries")
+            .and_then(Value::as_object)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter_map(|(key, value)| {
+                        serde_json::from_value::<HistoryEntry>(value.clone())
+                            .ok()
+                            .map(|entry| (key.clone(), entry))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn catalogs(&self) -> Vec<CatalogRef> {
+        self.enabled_sources()
+            .iter()
+            .flat_map(catalogs_for)
+            .collect()
+    }
+
+    pub fn home_settings(&self, catalogs: &[CatalogRef]) -> FluxHomeSettings {
+        let raw = self.store.load(HOME_STORE, json!({}));
+        let configured = raw.get("catalog_keys").is_some();
+        let available: HashSet<String> = catalogs.iter().map(catalog_key).collect();
+        let mut catalog_keys: Vec<String> = raw
+            .get("catalog_keys")
+            .and_then(Value::as_array)
+            .map(|keys| {
+                keys.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        catalog_keys.retain(|key| available.contains(key));
+        catalog_keys.dedup();
+        catalog_keys.truncate(MAX_HOME_ROWS);
+        if !configured {
+            catalog_keys = catalogs.iter().take(4).map(catalog_key).collect::<Vec<_>>();
+        }
+        let item_count = raw
+            .get("item_count")
+            .and_then(Value::as_u64)
+            .unwrap_or(14)
+            .clamp(6, 24) as usize;
+        FluxHomeSettings {
+            catalog_keys,
+            item_count,
+        }
+    }
+
+    pub async fn save_home_settings(
+        &self,
+        mut catalog_keys: Vec<String>,
+        item_count: usize,
+    ) -> anyhow::Result<FluxHomeSettings> {
+        catalog_keys.retain(|key| !key.trim().is_empty());
+        catalog_keys.dedup();
+        catalog_keys.truncate(MAX_HOME_ROWS);
+        let settings = FluxHomeSettings {
+            catalog_keys,
+            item_count: item_count.clamp(6, 24),
+        };
+        self.store.save(HOME_STORE, &json!(&settings)).await?;
+        Ok(settings)
     }
 
     fn load_progress(&self) -> HashMap<String, ProgressEntry> {
@@ -668,6 +816,76 @@ mod tests {
             .unwrap()
             .as_nanos();
         std::env::temp_dir().join(format!("catodo-flux-{label}-{unique}"))
+    }
+
+    fn sample_catalog(id: &str) -> CatalogRef {
+        CatalogRef {
+            addon_id: "addon".into(),
+            addon_name: "Addon".into(),
+            kind: "movie".into(),
+            id: id.into(),
+            name: id.into(),
+            extras: Vec::new(),
+        }
+    }
+
+    fn sample_history(id: &str, kind: &str, updated_at: i64) -> HistoryEntry {
+        HistoryEntry {
+            addon_id: "addon".into(),
+            addon_name: "Addon".into(),
+            kind: kind.into(),
+            id: id.into(),
+            video_id: id.into(),
+            season: None,
+            episode: None,
+            episode_title: None,
+            name: id.into(),
+            poster: None,
+            background: None,
+            release_info: None,
+            position: 30.0,
+            duration: 100.0,
+            watched: false,
+            updated_at,
+        }
+    }
+
+    #[tokio::test]
+    async fn home_settings_default_to_first_four_catalogs() {
+        let service = FluxService::new(temp_dir("home-settings"));
+        let catalogs: Vec<CatalogRef> = (0..6)
+            .map(|index| sample_catalog(&format!("c{index}")))
+            .collect();
+        let defaults = service.home_settings(&catalogs);
+        assert_eq!(
+            defaults.catalog_keys,
+            catalogs.iter().take(4).map(catalog_key).collect::<Vec<_>>()
+        );
+        service.save_home_settings(Vec::new(), 12).await.unwrap();
+        let empty = service.home_settings(&catalogs);
+        assert!(empty.catalog_keys.is_empty());
+        assert_eq!(empty.item_count, 12);
+    }
+
+    #[tokio::test]
+    async fn history_keeps_latest_episode_per_title() {
+        let service = FluxService::new(temp_dir("history"));
+        service
+            .record_history("ep1", sample_history("series", "series", 10))
+            .await
+            .unwrap();
+        service
+            .record_history("ep2", sample_history("series", "series", 30))
+            .await
+            .unwrap();
+        service
+            .record_history("movie", sample_history("movie", "movie", 20))
+            .await
+            .unwrap();
+        let history = service.history();
+        assert_eq!(history.len(), 2);
+        assert_eq!(history[0].id, "series");
+        assert_eq!(history[1].id, "movie");
     }
 
     #[test]

@@ -116,6 +116,10 @@ pub struct FluxSubtitle {
     pub label: String,
 }
 
+pub fn catalog_key(catalog: &CatalogRef) -> String {
+    format!("{}|{}|{}", catalog.addon_id, catalog.kind, catalog.id)
+}
+
 pub fn catalogs_for(source: &FluxSource) -> Vec<CatalogRef> {
     source
         .manifest
