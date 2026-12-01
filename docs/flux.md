@@ -93,6 +93,10 @@ Campos de stream contemplados: `url`, `infoHash`, `fileIdx`, `sources`,
 `headers`, `behaviorHints.proxyHeaders.request`. Los streams sin `url` ni
 `infoHash` se descartan.
 
+Los catálogos que declaran el extra `skip` se paginan: `open_catalog` carga la
+primera página y `more_catalog` agrega la siguiente con `?skip=N`. Los catálogos
+sin `skip` se consideran completos con la primera respuesta.
+
 Los addons son endpoints HTTP/JSON no confiables: no se ejecuta código, no se
 instalan paquetes y las respuestas tienen timeout y límite de tamaño.
 
@@ -115,8 +119,9 @@ falta una fuente de metadata como Cinemeta para listar episodios.
 - `home_settings`, `home_rows` y `home_loading`: filas del inicio.
 - `history`: últimos títulos vistos, con progreso.
 - `stage`: `home`, `catalog`, `search`, `meta` o `playing`.
-- `query`, `items`, `selected_catalog`.
+- `query`, `items`, `catalog_has_more`, `selected_catalog`.
 - `meta`, `selected_video`, `streams`, `subtitles`, `selected_subtitle`.
+- `catalog_has_more`: si el catálogo abierto acepta `skip` y quedan páginas.
 - `resume_seconds`.
 - `playback`: `{ handle, title, addon, kind }` o `null`.
 - `torrent`: snapshot del torrent activo o `null`.
@@ -131,6 +136,7 @@ falta una fuente de metadata como Cinemeta para listar episodios.
 | `refresh_home` | — | resuelve las filas del inicio y las guarda en la sesión |
 | `search` | `query` | busca en todas las fuentes con extra `search` |
 | `open_catalog` | `source_id`, `type`, `id` | abre un catálogo |
+| `more_catalog` | — | agrega la página siguiente del catálogo abierto |
 | `open_meta` | `source_id`, `type`, `id` | abre ficha, streams y subtítulos |
 | `select_video` | `source_id`, `type`, `id` | cambia el video/episodio actual |
 | `select_stream` | `index` | reproduce un stream del estado |

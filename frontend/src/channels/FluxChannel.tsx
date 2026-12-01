@@ -1156,25 +1156,55 @@ export default function FluxChannel() {
                 {stage === "search"
                   ? `RESULTADOS · ${state?.query ?? ""}`
                   : state?.selected_catalog
-                    ? `${state.selected_catalog.addon_name} · ${state.selected_catalog.name}`
+                    ? `${state.selected_catalog.addon_name} · ${state.selected_catalog.name} · ${items.length}`
                     : "CATÁLOGO"}
               </span>
+              {stage === "catalog" && state?.catalog_has_more && (
+                <button
+                  type="button"
+                  className="flux-link"
+                  disabled={busy !== null}
+                  onClick={() => run("more_catalog", "more_catalog")}
+                >
+                  {busy === "more_catalog" ? "Cargando…" : "Cargar más"}
+                </button>
+              )}
             </div>
+            {state?.error && (
+              <div className="flux-error" role="alert">
+                <Icon name="x" size={16} strokeWidth={2} color="currentColor" />
+                {state.error}
+              </div>
+            )}
             {state?.loading === "search" || state?.loading === "catalog" ? (
               <div className="flux-empty-line">Cargando…</div>
             ) : items.length === 0 ? (
               <div className="flux-empty-line">Sin resultados.</div>
             ) : (
-              <div className="flux-item-grid">
-                {items.map((item) => (
-                  <ItemCard
-                    key={`${item.addon_id}-${item.id}`}
-                    item={item}
-                    busy={busy !== null}
-                    onOpen={() => openMeta(item)}
-                  />
-                ))}
-              </div>
+              <>
+                <div className="flux-item-grid">
+                  {items.map((item) => (
+                    <ItemCard
+                      key={`${item.addon_id}-${item.id}`}
+                      item={item}
+                      busy={busy !== null}
+                      onOpen={() => openMeta(item)}
+                    />
+                  ))}
+                </div>
+                {stage === "catalog" && state?.catalog_has_more && (
+                  <div className="flux-load-more">
+                    <button
+                      type="button"
+                      className="flux-button"
+                      disabled={busy !== null}
+                      onClick={() => run("more_catalog", "more_catalog")}
+                    >
+                      {busy === "more_catalog" ? "Cargando…" : "Cargar más"}
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </section>
         ) : (

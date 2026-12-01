@@ -149,6 +149,23 @@ items, defaulting to the first four enabled catalogs.
 - **WHEN** the operator activates `Ver todos los catálogos`
 - **THEN** Flux shows the full catalog grid with a way back to the Home.
 
+### Requirement: Catalog pagination
+
+When the selected catalog declares the `skip` extra, Flux SHALL expose whether
+more items are available and SHALL append the next page with `skip=N` without
+duplicating items. Catalogs that do not declare `skip` SHALL be considered
+complete after the first response.
+
+#### Scenario: Load more from a paginated catalog
+
+- **WHEN** a catalog exposes `skip` and returns a full first page
+- **THEN** Flux offers `Cargar más` and appending the next page increases the item count without duplicates.
+
+#### Scenario: Catalog without pagination
+
+- **WHEN** a catalog does not expose `skip`
+- **THEN** Flux does not offer to load more and treats the first page as complete.
+
 ### Requirement: Recently watched
 
 Flux SHALL persist a recently watched history from progress updates, including

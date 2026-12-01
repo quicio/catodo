@@ -3760,3 +3760,9 @@ button.flux-row-title {
     animation: none;
   }
 }
+
+.flux-load-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+}

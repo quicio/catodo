@@ -378,6 +378,7 @@ export interface FluxState {
   stage: "home" | "catalog" | "search" | "meta" | "playing" | string;
   query: string;
   items: FluxCatalogItem[];
+  catalog_has_more: boolean;
   selected_catalog: FluxCatalogRef | null;
   meta: FluxMeta | null;
   selected_video: string | null;

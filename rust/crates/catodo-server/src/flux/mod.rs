@@ -46,6 +46,13 @@ fn progress_key(addon_id: &str, kind: &str, meta_id: &str, video_id: &str) -> St
     format!("{addon_id}|{kind}|{meta_id}|{video_id}")
 }
 
+fn catalog_supports_skip(catalog: &CatalogRef) -> bool {
+    catalog
+        .extras
+        .iter()
+        .any(|extra| extra.eq_ignore_ascii_case("skip"))
+}
+
 fn now_seconds() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -83,6 +90,8 @@ struct FluxSession {
     home_rows: Vec<HomeRow>,
     home_loading: bool,
     selected_catalog: Option<CatalogRef>,
+    catalog_skip: usize,
+    catalog_has_more: bool,
     meta: Option<FluxMeta>,
     selected_video: Option<String>,
     streams: Vec<FluxStream>,
@@ -254,6 +263,8 @@ impl FluxChannel {
             session.selected_catalog = Some(catalog.clone());
             session.loading = Some("catalog".to_string());
             session.error = None;
+            session.catalog_skip = 0;
+            session.catalog_has_more = false;
             session.items.clear();
         }
         let source = self
@@ -264,7 +275,57 @@ impl FluxChannel {
         let mut session = self.session.lock().await;
         session.loading = None;
         match result {
-            Ok(items) => session.items = items,
+            Ok(items) => {
+                session.catalog_has_more = catalog_supports_skip(&catalog) && !items.is_empty();
+                session.catalog_skip = items.len();
+                session.items = items;
+            }
+            Err(error) => session.error = Some(error.to_string()),
+        }
+        Ok(())
+    }
+
+    async fn more_catalog(&self) -> anyhow::Result<()> {
+        let (catalog, skip) = {
+            let session = self.session.lock().await;
+            (session.selected_catalog.clone(), session.catalog_skip)
+        };
+        let catalog = catalog.ok_or_else(|| anyhow::anyhow!("no hay un catálogo abierto"))?;
+        if !catalog_supports_skip(&catalog) {
+            return Ok(());
+        }
+        let source = self
+            .service
+            .source(&catalog.addon_id)
+            .ok_or_else(|| anyhow::anyhow!("fuente desconocida"))?;
+        {
+            let mut session = self.session.lock().await;
+            session.loading = Some("catalog_more".to_string());
+            session.error = None;
+        }
+        let extras = vec![("skip".to_string(), skip.to_string())];
+        let result = addons::fetch_catalog(&self.service, &source, &catalog, &extras).await;
+        let mut session = self.session.lock().await;
+        session.loading = None;
+        match result {
+            Ok(items) => {
+                let mut known: std::collections::HashSet<(String, String)> = session
+                    .items
+                    .iter()
+                    .map(|item| (item.kind.clone(), item.id.clone()))
+                    .collect();
+                let page_len = items.len();
+                let added_items: Vec<CatalogItem> = items
+                    .into_iter()
+                    .filter(|item| known.insert((item.kind.clone(), item.id.clone())))
+                    .collect();
+                let added = added_items.len();
+                session.items.extend(added_items);
+                // `skip` avanza según la página del addon, no según cuántos
+                // ítems sobrevivieron a la deduplicación.
+                session.catalog_skip += page_len;
+                session.catalog_has_more = page_len > 0 && added > 0;
+            }
             Err(error) => session.error = Some(error.to_string()),
         }
         Ok(())
@@ -730,6 +791,7 @@ impl Channel for FluxChannel {
             "stage": session.stage,
             "query": session.query,
             "items": session.items,
+            "catalog_has_more": session.catalog_has_more,
             "selected_catalog": session.selected_catalog,
             "meta": session.meta,
             "selected_video": session.selected_video,
@@ -762,6 +824,7 @@ impl Channel for FluxChannel {
             }
             "refresh_home" => self.refresh_home().await,
             "open_catalog" => self.open_catalog(&args).await,
+            "more_catalog" => self.more_catalog().await,
             "open_meta" => self.open_meta(&args).await,
             "select_video" => self.select_video(&args).await,
             "select_stream" => self.select_stream(&args).await,
