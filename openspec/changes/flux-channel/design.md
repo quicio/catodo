@@ -120,6 +120,13 @@ Alternativas:
 
 - **Decisión aplicada:** `librqbit` 9.1.0, Apache-2.0, con `default-features = false` y `rust-tls`; el workspace sube su MSRV a **1.85** por edition 2024. La decisión queda en `docs/adr/0014-librqbit-torrent-engine.md`.
 
+**Spike 2026-12-01 (Linux x86_64, Rust 1.100):** `librqbit` 9.1.0 compila en
+31 s incremental y el binario release queda en 27 MB; 8.1.1 también compila
+(edition 2021, 28 s en crate temporal). Se eligió 9.1.0 por ser la versión
+actual. Con Sintel: metadata en ~5 s, reproducción MP4 con `Range`/seek, remux
+MKV a fMP4 y HLS local de 7,4 s. El seek dentro de remux (MKV/HLS) queda
+pendiente y se documenta como limitación.
+
 ### 6. Stream Manager y handles opacos
 
 El endpoint genérico `/api/channels/{id}/stream` no alcanza:
@@ -220,7 +227,7 @@ Para el player, `MediaChannel.tsx` ya tiene el chrome que queremos (skins, barra
 ## Decisiones pendientes
 
 1. **`librqbit` 9.x + MSRV 1.85**: resuelto con ADR-0014. Queda medir peso/compilación final.
-2. **MKV/AVI en torrents**: hoy sólo se reproducen contenedores nativos (MP4/WebM) y HLS; falta el remux ffmpeg con seek para MKV.
+2. **MKV/AVI en torrents y HTTP**: la reproducción por remux ffmpeg ya está implementada; el seek dentro del remux queda pendiente (se reproduce desde el inicio).
 3. **Alcance de la extracción del player**: primitives compartidas completas o reutilización mínima en el primer corte.
 4. **Subida de archivos `.torrent`**: el MVP soporta magnet; el upload de `.torrent` puede quedar para una fase siguiente.
 5. **Addons con autenticación** (headers/cookies propios): fuera del MVP salvo que un addon real lo exija; se documenta la limitación.

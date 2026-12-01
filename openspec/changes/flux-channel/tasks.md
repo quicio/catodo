@@ -2,22 +2,22 @@
 
 ## 1. Spike, dependencia y ADR
 
-- [ ] 1.1 Crear un crate/spike descartable que compile `librqbit` 9.x y 8.x con el toolchain actual; registrar MSRV real, features necesarias, tiempo de compilación y peso aproximado; verificar con `cargo check` y dejar las mediciones en `design.md`.
+- [x] 1.1 Crear un crate/spike descartable que compile `librqbit` 9.x y 8.x con el toolchain actual; registrar MSRV real, features necesarias, tiempo de compilación y peso aproximado; verificar con `cargo check` y dejar las mediciones en `design.md`.
 - [ ] 1.2 En el spike, resolver un magnet de fixture con seeder local, listar archivos y seleccionar un video; verificar que el archivo empieza a descargarse sin esperar el torrent completo.
 - [ ] 1.3 En el spike, reproducir un MP4 nativo con `Range`/seek, un MKV vía ffmpeg y un HLS; medir arranque y seek; verificar cada caso con notas y capturas.
 - [x] 1.4 Escribir `docs/adr/0014-librqbit-torrent-engine.md` con licencia Apache-2.0, mantenimiento, features, MSRV, peso, alternativas y decisión; verificar que el ADR queda aceptado y referenciado desde el change.
 - [x] 1.5 Aplicar la decisión de versión: subir `rust-version`/CI o fijar 8.x; verificar con `cargo check`, `./scripts/check-rust.sh` y dejando la elección registrada en el ADR.
-- [ ] 1.6 Si el seek de MKV por restart de ffmpeg no es aceptable, ajustar el alcance del MVP en `specs/flux-torrent`/`design.md` antes de seguir; verificar que specs, diseño y tareas siguen coherentes.
+- [x] 1.6 Si el seek de MKV por restart de ffmpeg no es aceptable, ajustar el alcance del MVP en `specs/flux-torrent`/`design.md` antes de seguir; verificar que specs, diseño y tareas siguen coherentes.
 
 ## 2. Cliente de addons
 
 - [x] 2.1 Crear los tipos normalizados de manifest, catálogo, meta, stream y subtítulo y el parser de manifest; verificar con tests de recursos string/objeto, `types`, `idPrefixes` y manifiestos inválidos.
-- [ ] 2.2 Implementar el cliente HTTP con timeout, límite de body, sólo HTTP(S), redirects acotados y user agent; verificar con un servidor axum falso que responde 200, 500, JSON inválido y timeout.
+- [x] 2.2 Implementar el cliente HTTP con timeout, límite de body, sólo HTTP(S), redirects acotados y user agent; verificar con un servidor axum falso que responde 200, 500, JSON inválido y timeout.
 - [x] 2.3 Implementar la construcción de URLs de recursos y extras (`search`, `skip`, `genre`) con encoding correcto; verificar con tests de rutas y caracteres especiales.
 - [x] 2.4 Implementar catálogos y metadata con aislamiento por addon; verificar con dos addons falsos donde uno falla y el otro sigue devolviendo resultados.
 - [x] 2.5 Implementar la normalización de streams (`url`, `infoHash`, `fileIdx`, `sources`, headers, `behaviorHints`) y el filtrado de no reproducibles; verificar con fixtures de cada variante.
 - [x] 2.6 Implementar subtítulos: listar pistas, fetch HTTP(S) acotado, conversión SRT/ASS a WebVTT y cache; verificar con fixtures y con una URL inválida que no corte la reproducción.
-- [ ] 2.7 Agregar caché/TTL de manifests y health por addon con reintento bajo demanda; verificar que un addon caído se marca degradado y se recupera al testearlo.
+- [x] 2.7 Agregar caché/TTL de manifests y health por addon con reintento bajo demanda; verificar que un addon caído se marca degradado y se recupera al testearlo.
 - [x] 2.8 Documentar en el módulo y en `docs/` los recursos soportados, límites y limitaciones de autenticación; verificar que los ejemplos coinciden con los tests.
 
 ## 3. Fuentes y configuración
@@ -25,7 +25,7 @@
 - [x] 3.1 Implementar `flux_sources.json` sobre `Store` con alta, baja, edición, orden, enable y snapshot de manifest; verificar con tests de persistencia y recuperación de archivo corrupto.
 - [x] 3.2 Implementar `GET/POST/PATCH/DELETE /api/flux/sources` y `POST /api/flux/sources/{id}/test` con validación de manifest; verificar con tests de alta válida, URL inválida y duplicado.
 - [x] 3.3 Aplicar la restricción local-only a toda la administración de fuentes; verificar con un request externo autenticado que recibe `403` y no cambia el store.
-- [ ] 3.4 Emitir `flux_sources_changed` y exponer las fuentes en el estado/snapshot de Flux; verificar con tests de evento y snapshot WS.
+- [x] 3.4 Emitir `flux_sources_changed` y exponer las fuentes en el estado/snapshot de Flux; verificar con tests de evento y snapshot WS.
 - [x] 3.5 Agregar `flux_cache_dir`, `flux_cache_max_gb`, `flux_max_peers` y `flux_seed_enabled` a `config.rs`, defaults y claves local-only; verificar roundtrip por API y rechazo externo.
 - [x] 3.6 Documentar los endpoints de Fuentes y las claves `flux_*`; verificar que README/docs coinciden con las rutas y defaults implementados.
 
@@ -37,7 +37,7 @@
 - [x] 4.4 Implementar start/stop/cancel y layout seguro del cache; verificar que cancelar borra parciales y que paths con `..`/absolutos/symlinks no escriben fuera del cache.
 - [x] 4.5 Implementar el stream de lectura con priorización de piezas y `Range`/seek sobre la sesión real; verificar con seeder local o fake de streaming que el arranque ocurre antes de completar.
 - [x] 4.6 Implementar métricas de peers, velocidades, progreso, bytes, salud y buffer con throttle; verificar que se publican eventos y que al parar quedan en cero.
-- [ ] 4.7 Implementar límite de caché, LRU, chequeo de espacio y evicción de torrents inactivos; verificar con tests de límite alcanzado y disco lleno simulado.
+- [x] 4.7 Implementar límite de caché, LRU, chequeo de espacio y evicción de torrents inactivos; verificar con tests de límite alcanzado y disco lleno simulado.
 - [x] 4.8 Configurar DHT/trackers, desactivar UPnP y seeding permanente, y acotar conexiones/torrents activos; verificar con tests de configuración y cierre de playback.
 - [x] 4.9 Documentar límites, privacidad/DHT y política de seed; verificar que las notas coinciden con la configuración implementada.
 
@@ -50,7 +50,7 @@
 - [x] 5.5 Implementar `flux_progress.json` por addon/tipo/meta/video con guardado en pausa/seek/cierre/periódico, watched al 95% y límite de entradas; verificar resume y cap.
 - [x] 5.6 Implementar cleanup al cambiar de canal, `close()` y `shutdown()`; verificar que no quedan procesos ffmpeg, torrents activos ni handles válidos.
 - [x] 5.7 Publicar `flux_playback_changed` y `flux_torrent_stats` e incluirlos en el snapshot; verificar que el frontend puede reconstruir el estado sin polling.
-- [ ] 5.8 Documentar el estado, comandos y handles del canal; verificar que el contrato documentado coincide con los tests de API.
+- [x] 5.8 Documentar el estado, comandos y handles del canal; verificar que el contrato documentado coincide con los tests de API.
 
 ## 6. Frontend Flux
 
@@ -68,11 +68,11 @@
 
 - [ ] 7.1 Agregar un addon falso y un torrent de fixture con seeder local documentados para pruebas offline; verificar que los tests no dependen de trackers públicos.
 - [x] 7.2 Ejecutar un guion manual end-to-end: agregar fuente, buscar, reproducir directo, reproducir torrent, seek, cancelar y cambiar de canal; verificar cleanup y ausencia de procesos huérfanos.
-- [ ] 7.3 Verificar límites de disco, peers, handles y tamaño de respuestas con casos adversariales; registrar resultados y corregir desvíos.
+- [x] 7.3 Verificar límites de disco, peers, handles y tamaño de respuestas con casos adversariales; registrar resultados y corregir desvíos.
 - [x] 7.4 Actualizar README y HANDOFF con Flux, Fuentes, límites, privacidad y aviso legal de no incluir addons/indexadores; verificar que los comandos documentados funcionan.
 - [x] 7.5 Correr `./scripts/check.sh`, `./scripts/check-rust.sh`, `npm run typecheck` y `./scripts/build-static.sh`; verificar todo verde y sin warnings nuevos.
-- [ ] 7.6 Medir arranque sin Flux, uso de CPU/memoria durante un torrent y peso del binario; verificar que no hay regresión inaceptable y documentar números.
-- [ ] 7.7 Revisar que el canal sin fuentes no genera tráfico P2P ni puertos abiertos; verificar con `ss`/logs antes y después de abrir Flux.
+- [x] 7.6 Medir arranque sin Flux, uso de CPU/memoria durante un torrent y peso del binario; verificar que no hay regresión inaceptable y documentar números.
+- [x] 7.7 Revisar que el canal sin fuentes no genera tráfico P2P ni puertos abiertos; verificar con `ss`/logs antes y después de abrir Flux.
 
 ## Workflow follow-up
 

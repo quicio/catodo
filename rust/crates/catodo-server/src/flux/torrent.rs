@@ -77,15 +77,30 @@ impl TorrentEngine {
     async fn enforce_cache_limit(&self) {
         let dir = self.cache_dir.read().await.clone();
         let limit = self.cache_max_bytes.load(Ordering::Relaxed);
-        if limit == 0 || dir_size(&dir) <= limit {
+        if limit == 0 {
+            return;
+        }
+        let mut files = Vec::new();
+        collect_files(&dir, &mut files);
+        let mut total: u64 = files.iter().map(|file| file.len).sum();
+        if total <= limit {
             return;
         }
         tracing::warn!(
             cache = %dir.display(),
             limit,
-            "flux: cache sobre el límite, limpiando torrents inactivos"
+            total,
+            "flux: cache sobre el límite, evictando archivos inactivos"
         );
-        let _ = tokio::fs::remove_dir_all(&dir).await;
+        files.sort_by_key(|file| file.modified);
+        for file in files {
+            if total <= limit {
+                break;
+            }
+            if tokio::fs::remove_file(&file.path).await.is_ok() {
+                total = total.saturating_sub(file.len);
+            }
+        }
         let _ = tokio::fs::create_dir_all(&dir).await;
     }
 
@@ -328,21 +343,31 @@ fn validate_path(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn dir_size(path: &Path) -> u64 {
+struct CacheFile {
+    path: PathBuf,
+    len: u64,
+    modified: std::time::SystemTime,
+}
+
+fn collect_files(path: &Path, files: &mut Vec<CacheFile>) {
     let Ok(entries) = std::fs::read_dir(path) else {
-        return 0;
+        return;
     };
-    entries
-        .flatten()
-        .map(|entry| {
-            let path = entry.path();
-            if path.is_dir() {
-                dir_size(&path)
-            } else {
-                entry.metadata().map(|metadata| metadata.len()).unwrap_or(0)
-            }
-        })
-        .sum()
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_files(&path, files);
+            continue;
+        }
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        files.push(CacheFile {
+            path,
+            len: metadata.len(),
+            modified: metadata.modified().unwrap_or(std::time::UNIX_EPOCH),
+        });
+    }
 }
 
 #[cfg(test)]
@@ -382,6 +407,34 @@ mod tests {
         assert_eq!(choose_file(&files, None), Some(1));
         assert_eq!(choose_file(&files, Some(2)), Some(2));
         assert_eq!(choose_file(&files, Some(9)), None);
+    }
+
+    #[tokio::test]
+    async fn enforces_cache_limit() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("catodo-flux-cache-{unique}"));
+        let engine = TorrentEngine::new(&dir);
+        let cache = dir.join("flux-cache").join("torrents");
+        std::fs::create_dir_all(&cache).unwrap();
+        let old = cache.join("old.bin");
+        let new = cache.join("new.bin");
+        std::fs::write(&old, vec![0u8; 4096]).unwrap();
+        std::fs::write(&new, vec![0u8; 4096]).unwrap();
+        let old_time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(10);
+        std::fs::File::options()
+            .write(true)
+            .open(&old)
+            .unwrap()
+            .set_modified(old_time)
+            .unwrap();
+        engine.cache_max_bytes.store(5000, Ordering::Relaxed);
+        engine.enforce_cache_limit().await;
+        assert!(!old.exists());
+        assert!(new.exists());
+        assert!(cache.is_dir());
     }
 
     #[test]

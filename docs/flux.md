@@ -1,0 +1,151 @@
+# Flux
+
+Flux es el canal nativo de discovery y streaming P2P de Cátodo. No es un plugin
+web: combina un cliente del protocolo de addons de Stremio con un motor
+BitTorrent embebido y el reproductor del kiosko.
+
+- id: `flux`
+- tipo: `flux`
+- icono: `play`
+- orden: 60 (después de IPTV, antes de Screen Cast)
+
+## Fuentes
+
+Las fuentes se guardan en `<data_dir>/flux_sources.json`.
+
+```json
+{
+  "sources": [
+    {
+      "id": "d0ad7bd86b5f2ae7",
+      "url": "https://addon.example/manifest.json",
+      "base_url": "https://addon.example",
+      "manifest": { "id": "org.example", "name": "Example", "resources": [] },
+      "enabled": true,
+      "order": 0,
+      "health": { "ok": true, "latency_ms": 42 },
+      "added_at": 1796144130
+    }
+  ]
+}
+```
+
+Endpoints (local-only):
+
+| método | ruta | función |
+|---|---|---|
+| GET | `/api/flux/sources` | listar fuentes |
+| POST | `/api/flux/sources` | validar e instalar `{ "url": "..." }` |
+| PATCH | `/api/flux/sources/{id}` | `{ "enabled": bool, "order": n }` |
+| DELETE | `/api/flux/sources/{id}` | quitar fuente |
+| POST | `/api/flux/sources/{id}/test` | refrescar manifest y health |
+
+Alta/edición/borrado publican `flux_sources_changed`.
+
+## Protocolo de addons
+
+Soportado:
+
+- `manifest.json` con recursos como string u objeto.
+- `catalog/{type}/{id}.json` y extras (`search`, `skip`, etc.).
+- `meta/{type}/{id}.json`, incluyendo `videos` (temporadas/episodios).
+- `stream/{type}/{videoID}.json`.
+- `subtitles/{type}/{videoID}.json`.
+
+Campos de stream contemplados: `url`, `infoHash`, `fileIdx`, `sources`,
+`headers`, `behaviorHints.proxyHeaders.request`. Los streams sin `url` ni
+`infoHash` se descartan.
+
+Los addons son endpoints HTTP/JSON no confiables: no se ejecuta código, no se
+instalan paquetes y las respuestas tienen timeout y límite de tamaño.
+
+## Estado del canal
+
+`GET /api/channels/flux/state` devuelve, entre otros:
+
+- `sources`, `source_count`, `enabled_sources`.
+- `catalogs`: catálogos de fuentes habilitadas.
+- `stage`: `home`, `catalog`, `search`, `meta` o `playing`.
+- `query`, `items`, `selected_catalog`.
+- `meta`, `selected_video`, `streams`, `subtitles`, `selected_subtitle`.
+- `resume_seconds`.
+- `playback`: `{ handle, title, addon, kind }` o `null`.
+- `torrent`: snapshot del torrent activo o `null`.
+- `loading` y `error`.
+
+## Comandos
+
+`POST /api/channels/flux/command` con `{ "command": "...", ... }`:
+
+| comando | args | efecto |
+|---|---|---|
+| `search` | `query` | busca en todas las fuentes con extra `search` |
+| `open_catalog` | `source_id`, `type`, `id` | abre un catálogo |
+| `open_meta` | `source_id`, `type`, `id` | abre ficha, streams y subtítulos |
+| `select_video` | `source_id`, `type`, `id` | cambia el video/episodio actual |
+| `select_stream` | `index` | reproduce un stream del estado |
+| `play_magnet` | `magnet`, `title?` | reproduce un magnet manual |
+| `select_subtitle` | `index` | elige una pista o `null` |
+| `progress` | `position`, `duration` | guarda progreso |
+| `retry` | — | reintenta la última fuente |
+| `back` | — | vuelve a la pantalla anterior |
+| `stop` | — | detiene la reproducción |
+
+Cada comando publica `flux_playback_changed` con el `stage`, `playback` y
+`error` actuales.
+
+## Handles y stream
+
+El estado entrega un **handle opaco** en `playback.handle`. El frontend nunca
+recibe la URL real ni el info hash.
+
+`GET /api/channels/flux/stream?handle=...`
+
+- HTTP nativo (MP4/WebM/M4V): proxy con `Range`/`206`.
+- HTTP MKV/AVI/MOV: ffmpeg a fMP4.
+- HLS: ffmpeg a fMP4.
+- Torrent nativo: `FileStream` de `librqbit` con `Range`.
+- Torrent MKV/AVI: ffmpeg lee el endpoint raw interno y remuxea a fMP4.
+
+Los handles expiran a la hora, se invalidan al cambiar de selección y no
+aceptan URLs arbitrarias.
+
+## Progreso
+
+`<data_dir>/flux_progress.json` guarda posición por
+`addon|tipo|metaId|videoId` (o `magnet|infoHash`), con cap de 200 entradas.
+Se guarda en pausa, seek, cada 5 s y al terminar. Al 95% se marca visto y el
+próximo inicio arranca desde cero.
+
+## Motor BitTorrent
+
+- `librqbit` 9.1.0 embebido (ADR-0014).
+- Sesión lazy: se crea en el primer torrent.
+- Un solo torrent activo; se borran sus archivos al detener.
+- Cache por defecto: `<data_dir>/flux-cache/torrents`.
+- `flux_cache_dir`, `flux_cache_max_gb`, `flux_max_peers` y
+  `flux_seed_enabled` son configuración local-only.
+- Cuando el cache supera el límite, se limpian torrents inactivos.
+- No se habilita UPnP ni seeding permanente.
+- DHT expone la IP a peers: es una decisión de privacidad del operador.
+
+## Seguridad y legal
+
+- No se incluyen addons, catálogos, indexadores ni magnets en el repo.
+- La administración de Fuentes es local-only.
+- Los addons no ejecutan código.
+- Las rutas de archivos de torrent se validan contra `..`, paths absolutos y
+  prefijos.
+- El usuario es responsable de las fuentes que instala.
+
+## Mediciones (release, 2026-12-01)
+
+- Binario `catodo-server` release: **27 MB** (`cargo build --release -p catodo-server`).
+- Arranque hasta `/api/health`: **69 ms**.
+- RSS sin canal Flux: **~11.6 MB**.
+- Sin torrent activo no hay listeners UDP/DHT extra: sólo el HTTP del backend.
+- Con Sintel activo: **~27.5 MB RSS**, **~2.9 % CPU**, 6 peers y ~6.15 MB/s en la muestra.
+- Al detener el torrent se libera la sesión y se borran los parciales.
+
+Estas cifras son de Linux x86_64 y sirven como orden de magnitud, no como benchmark
+estable.

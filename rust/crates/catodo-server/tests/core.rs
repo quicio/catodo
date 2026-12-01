@@ -1239,3 +1239,70 @@ async fn flux_discovers_direct_stream_and_proxies_ranges() {
     .await;
     assert_eq!(raw.status(), StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn flux_sources_changed_event_and_state_are_exposed() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+        ^ u128::from(APP_COUNTER.fetch_add(1, Ordering::SeqCst));
+    let dir = std::env::temp_dir().join(format!("catodo-rs-flux-event-{unique}"));
+    let config = RuntimeConfig::new(dir.clone());
+    let broker = EventBroker::new();
+    let manager = Arc::new(ChannelManager::new(broker.clone(), dir.clone()));
+    manager.init().await;
+    let state = ServerState::new("0.2.0", config, broker.clone(), manager.clone());
+    catodo_server::plugins::seed_bundled(&state).await;
+    let enabled = catodo_server::plugins::enabled_ids(&state);
+    for channel in build_default_channels(
+        &state.config,
+        &dir,
+        &state.broker,
+        &enabled,
+        state.flux.clone(),
+    )
+    .await
+    {
+        manager.register(channel).await.unwrap();
+    }
+    let router = router(state);
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let addon = axum::Router::new().route(
+        "/manifest.json",
+        axum::routing::get(|| async {
+            axum::Json(json!({
+                "id": "org.catodo.event",
+                "name": "Event Demo",
+                "version": "1.0.0",
+                "types": ["movie"],
+                "resources": ["catalog"],
+                "catalogs": [{"type": "movie", "id": "top"}]
+            }))
+        }),
+    );
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, addon).await;
+    });
+
+    let mut events = broker.subscribe();
+    let response = post_json(
+        router.clone(),
+        "/api/flux/sources",
+        &format!(r#"{{"url":"http://{address}/manifest.json"}}"#),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let event = tokio::time::timeout(std::time::Duration::from_secs(2), events.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(event["event"], "flux_sources_changed");
+    assert_eq!(event["sources"].as_array().unwrap().len(), 1);
+
+    let state = body_json(get(router, "/api/channels/flux/state").await).await;
+    assert_eq!(state["sources"].as_array().unwrap().len(), 1);
+}

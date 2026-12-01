@@ -18,6 +18,7 @@ Orden de lectura para un agente nuevo:
 | [`../AGENTS.md`](../AGENTS.md) | comandos y reglas duras (leer primero) |
 | [`HANDOFF.md`](HANDOFF.md) | estado medido, invariantes, deuda, qué no hacer |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | capas, contrato `Channel`, plugins, puertos |
+| [`flux.md`](flux.md) | contrato del canal Flux, addons, handles y motor BitTorrent |
 | [`ROADMAP.md`](ROADMAP.md) | milestones y qué backlog manda |
 | [`adr/`](adr/) | decisiones cerradas con alternativas |
 | [`../openspec/`](../openspec/) | **specs y changes: la fuente de verdad** |
@@ -41,8 +42,9 @@ wallpapers             youtube-channel
 Changes activos en `openspec/changes/`:
 
 ```
-add-system-tray-client   arcade-libretro-host   iptv-channel
-m1-release-and-rust-foundation   packaged-widevine   public-domain-tunnel
+add-system-tray-client   arcade-libretro-host   flux-channel
+iptv-channel             m1-release-and-rust-foundation   packaged-widevine
+public-domain-tunnel
 ```
 
 Para trabajar en una capacidad: leer su `spec.md`, y si el trabajo es grande
@@ -65,6 +67,7 @@ abrir un change (no editar la spec directamente sin pasar por change).
 | [0011](adr/0011-retiro-del-backend-python.md) | Retiro del backend Python; runtime, gate y packaging Rust + Node | aceptada |
 | [0012](adr/0012-configuracion-local-only.md) | Configuración sensible local-only; remote sin administración | aceptada |
 | [0013](adr/0013-release-atomico-draft.md) | Release atómico: draft hasta tener todos los assets | aceptada |
+| [0014](adr/0014-librqbit-torrent-engine.md) | Motor BitTorrent embebido con `librqbit`; MSRV 1.85 | aceptada |
 
 ## Flujo
 

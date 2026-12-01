@@ -160,6 +160,7 @@ enum RawResource {
     },
 }
 
+#[derive(Clone)]
 struct FetchedManifest {
     url: String,
     base_url: String,
@@ -167,21 +168,34 @@ struct FetchedManifest {
     latency_ms: u64,
 }
 
+#[derive(Clone)]
+struct CachedManifest {
+    fetched_at: Instant,
+    fetched: FetchedManifest,
+}
+
+const MANIFEST_TTL: Duration = Duration::from_secs(300);
+
 pub struct FluxService {
     store: Store,
     http: reqwest::Client,
     lock: Mutex<()>,
     handles: Mutex<HashMap<String, StreamHandle>>,
+    manifests: Mutex<HashMap<String, CachedManifest>>,
     pub torrent: Arc<TorrentEngine>,
 }
 
 impl FluxService {
     pub fn new(data_dir: impl Into<std::path::PathBuf>) -> Self {
+        Self::new_with_timeout(data_dir, Duration::from_secs(15))
+    }
+
+    pub fn new_with_timeout(data_dir: impl Into<std::path::PathBuf>, timeout: Duration) -> Self {
         let data_dir = data_dir.into();
         let http = reqwest::Client::builder()
             .user_agent(concat!("Catodo/", env!("CARGO_PKG_VERSION"), " (Flux)"))
             .connect_timeout(Duration::from_secs(5))
-            .timeout(Duration::from_secs(15))
+            .timeout(timeout)
             .redirect(reqwest::redirect::Policy::limited(3))
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
@@ -190,6 +204,7 @@ impl FluxService {
             http,
             lock: Mutex::new(()),
             handles: Mutex::new(HashMap::new()),
+            manifests: Mutex::new(HashMap::new()),
             torrent: Arc::new(TorrentEngine::new(data_dir)),
         }
     }
@@ -406,7 +421,7 @@ impl FluxService {
             .into_iter()
             .find(|source| source.id == source_id)
             .ok_or_else(|| anyhow::anyhow!("unknown source: {source_id}"))?;
-        let result = self.fetch_manifest(&source.url).await;
+        let result = self.fetch_manifest_fresh(&source.url).await;
         let _guard = self.lock.lock().await;
         let mut sources = self.load_sources();
         let stored = sources
@@ -428,7 +443,23 @@ impl FluxService {
     }
 
     async fn fetch_manifest(&self, raw_url: &str) -> Result<FetchedManifest> {
+        self.fetch_manifest_inner(raw_url, false).await
+    }
+
+    async fn fetch_manifest_fresh(&self, raw_url: &str) -> Result<FetchedManifest> {
+        self.fetch_manifest_inner(raw_url, true).await
+    }
+
+    async fn fetch_manifest_inner(&self, raw_url: &str, force: bool) -> Result<FetchedManifest> {
         let url = normalize_manifest_url(raw_url)?;
+        if !force {
+            let cache = self.manifests.lock().await;
+            if let Some(cached) = cache.get(url.as_str()) {
+                if cached.fetched_at.elapsed() < MANIFEST_TTL {
+                    return Ok(cached.fetched.clone());
+                }
+            }
+        }
         let started = Instant::now();
         let response = self
             .http
@@ -457,12 +488,20 @@ impl FluxService {
             serde_json::from_slice(&body).context("el manifest no es JSON válido")?;
         let manifest = normalize_manifest(raw)?;
         let base_url = base_url(&url);
-        Ok(FetchedManifest {
+        let fetched = FetchedManifest {
             url: url.to_string(),
             base_url,
             manifest,
             latency_ms: started.elapsed().as_millis() as u64,
-        })
+        };
+        self.manifests.lock().await.insert(
+            url.to_string(),
+            CachedManifest {
+                fetched_at: Instant::now(),
+                fetched: fetched.clone(),
+            },
+        );
+        Ok(fetched)
     }
 
     fn load_sources(&self) -> Vec<FluxSource> {
@@ -716,6 +755,74 @@ mod tests {
         service.remove_source(&source.id).await.unwrap();
         assert!(service.list().is_empty());
         assert!(service.remove_source(&source.id).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn caches_manifests_and_forces_refresh_on_test() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        #[derive(Clone)]
+        struct Count(Arc<AtomicUsize>);
+        let count = Count(Arc::new(AtomicUsize::new(0)));
+        let app = Router::new().route(
+            "/manifest.json",
+            get(move || {
+                let count = count.clone();
+                async move {
+                    count.0.fetch_add(1, Ordering::SeqCst);
+                    Json(json!({
+                        "id": "org.example.cache",
+                        "name": "Cache",
+                        "version": "1.0.0",
+                        "types": ["movie"],
+                        "resources": ["catalog"]
+                    }))
+                }
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let url = format!("http://{address}/manifest.json");
+        let service = FluxService::new(temp_dir("cache"));
+        let source = service.add_source(&url).await.unwrap();
+        assert!(service.add_source(&url).await.is_err());
+        assert_eq!(service.manifests.lock().await.len(), 1);
+        let health = service.test_source(&source.id).await.unwrap();
+        assert!(health.ok);
+    }
+
+    #[tokio::test]
+    async fn times_out_and_rejects_oversized_manifests() {
+        let app = Router::new()
+            .route(
+                "/manifest.json",
+                get(|| async {
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    Json(json!({"id": "slow", "name": "Slow", "resources": ["catalog"]}))
+                }),
+            )
+            .route(
+                "/large.json",
+                get(|| async { "x".repeat(MAX_MANIFEST_BYTES + 1) }),
+            );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let service = FluxService::new_with_timeout(temp_dir("timeout"), Duration::from_millis(80));
+        assert!(service
+            .add_source(&format!("http://{address}/manifest.json"))
+            .await
+            .is_err());
+        assert!(service
+            .add_source(&format!("http://{address}/large.json"))
+            .await
+            .is_err());
     }
 
     #[tokio::test]
