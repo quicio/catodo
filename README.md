@@ -40,6 +40,7 @@ El sitio vive en `site/` y se publica con GitHub Pages desde `main`.
 - **YouTube** — YouTube TV en un webview (plugin bundled, user-agent Android TV).
 - **Arcade** — Biblioteca local con player libretro embebido y marcos CRT.
 - **IPTV** — TV en vivo por M3U/M3U8 con zapping. La lista se carga desde Ajustes → IPTV, subiendo un archivo o indicando una URL/ruta. Al abrir el canal se verifican los streams y los caídos se ocultan del listado y del zapping (toggle `CAÍDOS` para verlos).
+- **Flux (primer corte)** — Canal nativo de discovery y streaming P2P. Por ahora registra el canal, administra **Fuentes** (addons compatibles con el protocolo de Stremio) desde Ajustes → Fuentes, valida sus manifests y guarda los límites del motor. El discovery, la reproducción y el motor BitTorrent llegan en la próxima etapa. No es un plugin web.
 - **Screen Cast** — Recibe una sesión de proyección desde el remote.
 - **Canales de emisión** — Bibliotecas locales configurables (series/temporadas o videos planos), creadas desde Ajustes → Emisión. No hay un canal Anime implícito.
 - **TV, Crunchyroll, Max y proveedores** — Plugins del catálogo; se instalan desde Ajustes → Canales.
@@ -748,6 +749,11 @@ curl -X DELETE http://127.0.0.1:8767/api/plugins/netflix
 | GET    | `/api/channels/{id}/subtitles`  | Episode subtitles as WebVTT        |
 | GET    | `/api/channels/{id}/boxart`     | Boxart image (Arcade)              |
 | GET    | `/api/channels/{id}/history`    | Channel history (Spotify)          |
+| GET    | `/api/flux/sources`             | Flux addon sources                 |
+| POST   | `/api/flux/sources`             | Validate + install source (local)  |
+| PATCH  | `/api/flux/sources/{id}`        | Enable/order source (local-only)   |
+| DELETE | `/api/flux/sources/{id}`        | Remove source (local-only)         |
+| POST   | `/api/flux/sources/{id}/test`   | Re-fetch manifest + health (local) |
 | POST   | `/api/volume?level=N\|+\|-`     | Set/adjust volume                  |
 | POST   | `/api/type`                     | Type text into the active webview  |
 | POST   | `/api/voice`                    | Voice command (text → action)      |

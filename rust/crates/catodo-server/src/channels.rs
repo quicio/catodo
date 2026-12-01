@@ -14,6 +14,7 @@ use tokio::sync::{watch, RwLock};
 use crate::arcade::ArcadeChannel;
 use crate::config::RuntimeConfig;
 use crate::events::EventBroker;
+use crate::flux::{FluxChannel, FluxService};
 use crate::iptv::IptvChannel;
 use crate::media::build_media_channels;
 use crate::spotify;
@@ -364,6 +365,7 @@ pub async fn build_default_channels(
     data_dir: &Path,
     broker: &EventBroker,
     enabled: &HashSet<String>,
+    flux: Arc<FluxService>,
 ) -> Vec<Arc<dyn Channel>> {
     let mut channels: Vec<Arc<dyn Channel>> = Vec::new();
     let spotify_enabled = config
@@ -386,6 +388,7 @@ pub async fn build_default_channels(
     }
     channels.extend(build_media_channels(config, broker, data_dir).await);
     channels.push(Arc::new(IptvChannel::new(config.clone(), broker.clone())));
+    channels.push(Arc::new(FluxChannel::new(flux)));
     channels.push(ArcadeChannel::new(config.clone(), broker.clone()));
     channels.push(Arc::new(PlaceholderChannel::new(
         ChannelInfo::new("screen-cast", "Pantalla", "cast")
@@ -459,12 +462,26 @@ mod tests {
         let config = RuntimeConfig::new(data_dir.clone());
         let broker = EventBroker::new();
         let enabled: HashSet<String> = ["foo".to_string()].into_iter().collect();
-        let channels = build_default_channels(&config, &data_dir, &broker, &enabled).await;
+        let channels = build_default_channels(
+            &config,
+            &data_dir,
+            &broker,
+            &enabled,
+            Arc::new(FluxService::new(&data_dir)),
+        )
+        .await;
         let ids: Vec<String> = channels.iter().map(|channel| channel.info().id).collect();
         assert!(ids.iter().any(|id| id == "foo"));
         assert!(!ids.iter().any(|id| id == "bar"));
 
-        let none = build_default_channels(&config, &data_dir, &broker, &HashSet::new()).await;
+        let none = build_default_channels(
+            &config,
+            &data_dir,
+            &broker,
+            &HashSet::new(),
+            Arc::new(FluxService::new(&data_dir)),
+        )
+        .await;
         assert!(!none
             .iter()
             .any(|channel| channel.info().id == "foo" || channel.info().id == "bar"));

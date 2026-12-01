@@ -47,7 +47,15 @@ async fn main() -> anyhow::Result<()> {
     catodo_server::mqtt::start(&state).await;
 
     let enabled = catodo_server::plugins::enabled_ids(&state);
-    for channel in build_default_channels(&state.config, &data, &state.broker, &enabled).await {
+    for channel in build_default_channels(
+        &state.config,
+        &data,
+        &state.broker,
+        &enabled,
+        state.flux.clone(),
+    )
+    .await
+    {
         manager.register(channel).await?;
     }
     manager

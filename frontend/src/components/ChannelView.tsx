@@ -4,6 +4,7 @@ import MediaChannel from "../channels/MediaChannel";
 import ScreenCastView from "../channels/ScreenCastView";
 import ArcadeLauncher from "../channels/ArcadeLauncher";
 import IptvChannel from "../channels/IptvChannel";
+import FluxChannel from "../channels/FluxChannel";
 
 const REGISTRY: Record<string, React.FC<{ volume: number; state: AppState }>> = {
   spotify: Spotify,
@@ -46,6 +47,13 @@ export default function ChannelView({
     return (
       <div className="channel-view">
         <IptvChannel />
+      </div>
+    );
+  }
+  if (current.type === "flux") {
+    return (
+      <div className="channel-view">
+        <FluxChannel />
       </div>
     );
   }

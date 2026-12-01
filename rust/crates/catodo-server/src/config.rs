@@ -71,6 +71,10 @@ pub const KEYS: &[&str] = &[
     "port",
     "plugin_repo",
     "libraries",
+    "flux_cache_dir",
+    "flux_cache_max_gb",
+    "flux_max_peers",
+    "flux_seed_enabled",
     "idle_screensaver_seconds",
     "idle_sleep_seconds",
     "theme",
@@ -117,6 +121,10 @@ pub const LOCAL_ONLY_KEYS: &[&str] = &[
     "port",
     "plugin_repo",
     "libraries",
+    "flux_cache_dir",
+    "flux_cache_max_gb",
+    "flux_max_peers",
+    "flux_seed_enabled",
     "public_domain",
     "tunnel_enabled",
     "tunnel_provider",
@@ -223,6 +231,10 @@ pub fn default_value(key: &str) -> Option<Value> {
         "port" => json!(env_or("CATODO_PORT", "8765").parse::<u16>().unwrap_or(8765)),
         "plugin_repo" => json!(""),
         "libraries" => json!([]),
+        "flux_cache_dir" => json!(""),
+        "flux_cache_max_gb" => json!(20),
+        "flux_max_peers" => json!(60),
+        "flux_seed_enabled" => json!(false),
         "idle_screensaver_seconds" => json!(240),
         "idle_sleep_seconds" => json!(0),
         "theme" => json!("spotify-dark"),
@@ -335,6 +347,18 @@ impl RuntimeConfig {
                     .and_then(Value::as_bool)
                     .unwrap_or(true);
                 json!(value)
+            }
+            "flux_cache_dir" => {
+                let configured = raw
+                    .get("flux_cache_dir")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .trim();
+                if configured.is_empty() {
+                    json!(self.store.data_dir().join("flux-cache").to_string_lossy())
+                } else {
+                    json!(configured)
+                }
             }
             _ => raw
                 .get(key)

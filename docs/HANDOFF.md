@@ -69,6 +69,13 @@ En esta máquina (macOS arm64) se desarrolla el target Linux (`systemd/`,
   remuxea a MP4 con caché, ofrece selector de audio por pista (persistido por
   canal) y subtítulos de texto convertidos a WebVTT; el progreso se guarda
   también al cambiar de canal.
+- Flux (primer corte): canal nativo `flux` (tipo `flux`) registrado en
+  `build_default_channels`, con vista propia y onboarding. Las Fuentes viven en
+  `flux_sources.json`, se instalan/validan por manifest y se administran con
+  `/api/flux/sources` (local-only, eventos `flux_sources_changed`). Los límites
+  `flux_cache_dir`/`flux_cache_max_gb`/`flux_max_peers`/`flux_seed_enabled` son
+  local-only. Discovery, reproducción, handles y motor BitTorrent quedan para la
+  próxima etapa del change `flux-channel`.
 - Atajos: `Tab` menú vertical, `Alt+C` + número para salto
   arbitrario, `Shift+C` abre Ajustes como drawer sobre cualquier canal sin
   desmontarlo (los webviews lo reenvían si el foco no está en un input), y

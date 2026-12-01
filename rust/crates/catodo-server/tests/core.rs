@@ -43,7 +43,15 @@ async fn app() -> (axum::Router, Arc<ChannelManager>) {
     let state = ServerState::new("0.2.0", config, broker, manager.clone());
     catodo_server::plugins::seed_bundled(&state).await;
     let enabled = catodo_server::plugins::enabled_ids(&state);
-    for channel in build_default_channels(&state.config, &dir, &state.broker, &enabled).await {
+    for channel in build_default_channels(
+        &state.config,
+        &dir,
+        &state.broker,
+        &enabled,
+        state.flux.clone(),
+    )
+    .await
+    {
         manager.register(channel).await.unwrap();
     }
     manager
@@ -889,4 +897,122 @@ async fn iptv_playlist_upload_rejects_a_list_without_channels() {
     )
     .await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn flux_channel_is_registered_and_source_admin_is_local_only() {
+    let (app, _) = app().await;
+    let ids = channel_ids(&app).await;
+    assert!(ids.iter().any(|id| id == "flux"), "Flux channel missing");
+
+    let listed = body_json(get(app.clone(), "/api/flux/sources").await).await;
+    assert_eq!(listed["sources"].as_array().unwrap().len(), 0);
+
+    let config = body_json(get(app.clone(), "/api/config").await).await;
+    assert!(config["flux_cache_dir"]
+        .as_str()
+        .unwrap()
+        .ends_with("flux-cache"));
+    assert_eq!(config["flux_cache_max_gb"], 20);
+    assert_eq!(config["flux_max_peers"], 60);
+    assert_eq!(config["flux_seed_enabled"], false);
+
+    let invalid = post_json(
+        app.clone(),
+        "/api/flux/sources",
+        r#"{"url":"ftp://example.com/manifest.json"}"#,
+    )
+    .await;
+    assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+
+    let token = pair_token(&app).await;
+    let denied = post_json_addr(
+        app.clone(),
+        "/api/flux/sources",
+        r#"{"url":"https://example.com/manifest.json"}"#,
+        "192.168.1.20:5000",
+        Some(&token),
+    )
+    .await;
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+
+    let denied_config = post_json_addr(
+        app.clone(),
+        "/api/config",
+        r#"{"flux_cache_max_gb":10}"#,
+        "192.168.1.20:5000",
+        Some(&token),
+    )
+    .await;
+    assert_eq!(denied_config.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn flux_source_flow_validates_persists_and_tests() {
+    let (app, _) = app().await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let manifest = axum::Router::new().route(
+        "/manifest.json",
+        axum::routing::get(|| async {
+            axum::Json(json!({
+                "id": "org.catodo.demo",
+                "name": "Demo Sources",
+                "version": "1.0.0",
+                "types": ["movie"],
+                "resources": ["catalog", "stream", "subtitles"],
+                "catalogs": [{"type": "movie", "id": "demo"}]
+            }))
+        }),
+    );
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, manifest).await;
+    });
+    let url = format!("http://{address}/manifest.json");
+
+    let added = post_json(
+        app.clone(),
+        "/api/flux/sources",
+        &format!(r#"{{"url":"{url}"}}"#),
+    )
+    .await;
+    assert_eq!(added.status(), StatusCode::OK);
+    let added = body_json(added).await;
+    assert_eq!(added["source"]["manifest"]["name"], "Demo Sources");
+    let source_id = added["source"]["id"].as_str().unwrap().to_string();
+
+    let state = body_json(get(app.clone(), "/api/channels/flux/state").await).await;
+    assert_eq!(state["sources"].as_array().unwrap().len(), 1);
+    assert_eq!(state["enabled_sources"], 1);
+
+    let duplicate = post_json(
+        app.clone(),
+        "/api/flux/sources",
+        &format!(r#"{{"url":"{url}"}}"#),
+    )
+    .await;
+    assert_eq!(duplicate.status(), StatusCode::CONFLICT);
+
+    let tested = post_json(
+        app.clone(),
+        &format!("/api/flux/sources/{source_id}/test"),
+        "",
+    )
+    .await;
+    assert_eq!(tested.status(), StatusCode::OK);
+    assert_eq!(body_json(tested).await["health"]["ok"], true);
+
+    let patched = patch_json(
+        app.clone(),
+        &format!("/api/flux/sources/{source_id}"),
+        r#"{"enabled":false}"#,
+    )
+    .await;
+    assert_eq!(patched.status(), StatusCode::OK);
+    assert_eq!(body_json(patched).await["source"]["enabled"], false);
+
+    let deleted = delete(app.clone(), &format!("/api/flux/sources/{source_id}")).await;
+    assert_eq!(deleted.status(), StatusCode::OK);
+    let listed = body_json(get(app, "/api/flux/sources").await).await;
+    assert!(listed["sources"].as_array().unwrap().is_empty());
 }

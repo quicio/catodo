@@ -6,6 +6,7 @@ pub mod cast;
 pub mod channels;
 pub mod config;
 pub mod events;
+pub mod flux;
 pub mod frames;
 pub mod idle;
 pub mod iptv;
@@ -35,6 +36,7 @@ use catodo_platform::PlatformInfo;
 use crate::cast::CastManager;
 use crate::config::RuntimeConfig;
 use crate::events::EventBroker;
+use crate::flux::FluxService;
 use crate::idle::IdleManager;
 use crate::manager::ChannelManager;
 use crate::pair::PairingState;
@@ -47,6 +49,7 @@ pub struct ServerState {
     pub config: RuntimeConfig,
     pub broker: EventBroker,
     pub manager: Arc<ChannelManager>,
+    pub flux: Arc<FluxService>,
     pub idle: Arc<IdleManager>,
     pub cast: Arc<CastManager>,
     pub tunnel: Arc<TunnelManager>,
@@ -64,12 +67,14 @@ impl ServerState {
         idle.start();
         let cast = CastManager::new(broker.clone());
         let tunnel = TunnelManager::new(config.clone(), config.store().data_dir());
+        let flux = Arc::new(FluxService::new(config.store().data_dir()));
         Self {
             version: version.into(),
             platform: PlatformInfo::detect(),
             config,
             broker,
             manager,
+            flux,
             idle,
             cast,
             tunnel,

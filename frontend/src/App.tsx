@@ -194,6 +194,12 @@ export default function App() {
           })
           .catch(() => {});
       }
+      // Fuentes de Flux: refrescar el canal y Ajustes sin recargar.
+      if (event.event === "flux_sources_changed") {
+        window.dispatchEvent(
+          new CustomEvent("catodo:flux_sources_changed", { detail: event }),
+        );
+      }
       // Wallpapers cambiaron en el backend (descarga de artista terminó, etc.)
       // → NowPlaying re-consulta los wallpapers del artista actual.
       if (event.event === "wallpapers_changed") {

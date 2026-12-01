@@ -127,6 +127,47 @@ export interface PluginInfo {
   installed_version?: string;
 }
 
+export interface FluxSourceHealth {
+  ok: boolean;
+  checked_at?: number | null;
+  latency_ms?: number | null;
+  detail?: string | null;
+}
+
+export interface FluxResource {
+  name: string;
+  types: string[];
+  id_prefixes: string[];
+}
+
+export interface FluxManifest {
+  id: string;
+  name: string;
+  version?: string | null;
+  description?: string | null;
+  logo?: string | null;
+  types: string[];
+  resources: FluxResource[];
+  catalogs: unknown[];
+  id_prefixes: string[];
+  behavior_hints: unknown;
+}
+
+export interface FluxSource {
+  id: string;
+  url: string;
+  base_url: string;
+  manifest: FluxManifest;
+  enabled: boolean;
+  order: number;
+  health: FluxSourceHealth;
+  added_at: number;
+}
+
+export interface FluxSourcesResponse {
+  sources: FluxSource[];
+}
+
 export interface IptvEntry {
   id: string;
   name: string;
@@ -237,6 +278,28 @@ export const api = {
       `/api/plugins/${id}/order`,
       { method: "POST", body: JSON.stringify({ order }) }
     ),
+  fluxSources: () => request<FluxSourcesResponse>("/api/flux/sources"),
+  addFluxSource: (url: string) =>
+    request<FluxSourcesResponse & { ok: boolean; source: FluxSource }>(
+      "/api/flux/sources",
+      { method: "POST", body: JSON.stringify({ url }) }
+    ),
+  updateFluxSource: (
+    id: string,
+    patch: { enabled?: boolean; order?: number }
+  ) =>
+    request<FluxSourcesResponse & { ok: boolean; source: FluxSource }>(
+      `/api/flux/sources/${id}`,
+      { method: "PATCH", body: JSON.stringify(patch) }
+    ),
+  removeFluxSource: (id: string) =>
+    request<FluxSourcesResponse & { ok: boolean }>(`/api/flux/sources/${id}`, {
+      method: "DELETE",
+    }),
+  testFluxSource: (id: string) =>
+    request<
+      FluxSourcesResponse & { ok: boolean; health: FluxSourceHealth }
+    >(`/api/flux/sources/${id}/test`, { method: "POST" }),
   state: () => request<AppState>("/api/state"),
   config: () => request<RuntimeConfig>("/api/config"),
   setConfig: (patch: Record<string, unknown>) =>

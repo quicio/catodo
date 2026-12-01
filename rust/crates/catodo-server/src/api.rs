@@ -91,6 +91,18 @@ pub fn router(state: ServerState) -> Router {
         .route("/api/plugins/{plugin_id}/disable", post(disable_plugin))
         .route("/api/plugins/{plugin_id}/order", post(plugins::set_order))
         .route(
+            "/api/flux/sources",
+            get(crate::flux::api::list_sources).post(crate::flux::api::add_source),
+        )
+        .route(
+            "/api/flux/sources/{source_id}",
+            patch(crate::flux::api::update_source).delete(crate::flux::api::remove_source),
+        )
+        .route(
+            "/api/flux/sources/{source_id}/test",
+            post(crate::flux::api::test_source),
+        )
+        .route(
             "/api/arcade/frame",
             get(arcade::frame_image::get)
                 .post(arcade::frame_image::upload)
@@ -545,6 +557,29 @@ async fn set_config(
     if let Some(value) = object.get("tunnel_provider").and_then(Value::as_str) {
         if !crate::config::RuntimeConfig::validate_tunnel_provider(value) {
             return Err(bad_request("unknown provider"));
+        }
+    }
+    if let Some(value) = object.get("flux_cache_max_gb") {
+        if !value
+            .as_f64()
+            .map(|value| value > 0.0 && value <= 10_000.0)
+            .unwrap_or(false)
+        {
+            return Err(bad_request("flux_cache_max_gb must be a positive number"));
+        }
+    }
+    if let Some(value) = object.get("flux_max_peers") {
+        if !value
+            .as_u64()
+            .map(|value| value > 0 && value <= 10_000)
+            .unwrap_or(false)
+        {
+            return Err(bad_request("flux_max_peers must be a positive integer"));
+        }
+    }
+    if let Some(value) = object.get("flux_seed_enabled") {
+        if !value.is_boolean() {
+            return Err(bad_request("flux_seed_enabled must be boolean"));
         }
     }
 

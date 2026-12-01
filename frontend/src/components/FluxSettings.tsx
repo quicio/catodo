@@ -1,0 +1,412 @@
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { api, type FluxSource } from "../api/client";
+import { Icon } from "../icons";
+
+const sectionLabel: CSSProperties = {
+  fontSize: 10,
+  letterSpacing: 2,
+  opacity: 0.6,
+  padding: "12px 8px 4px",
+  fontFamily: "var(--font-mono)",
+};
+
+const inputStyle: CSSProperties = {
+  flex: 1,
+  minWidth: 0,
+  padding: "7px 9px",
+  fontSize: 11,
+  fontFamily: "var(--font-mono)",
+  color: "var(--text)",
+  background: "color-mix(in srgb, var(--text) 4%, transparent)",
+  border: "1px solid var(--border)",
+  borderRadius: "var(--radius-sm)",
+};
+
+const buttonStyle: CSSProperties = {
+  padding: "6px 10px",
+  fontSize: 10.5,
+  fontFamily: "var(--font-mono)",
+  background: "transparent",
+  color: "var(--text-dim)",
+  border: "1px solid var(--border)",
+  borderRadius: "var(--radius-sm)",
+  cursor: "pointer",
+};
+
+const primaryButtonStyle: CSSProperties = {
+  ...buttonStyle,
+  color: "var(--text)",
+  borderColor: "var(--accent)",
+  background: "color-mix(in srgb, var(--accent) 16%, transparent)",
+};
+
+const dangerButtonStyle: CSSProperties = {
+  ...buttonStyle,
+  color: "var(--danger)",
+  borderColor: "color-mix(in srgb, var(--danger) 40%, var(--border))",
+};
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function healthText(source: FluxSource): string {
+  if (!source.enabled) return "Pausada";
+  if (source.health.ok) {
+    const latency = source.health.latency_ms;
+    return latency !== null && latency !== undefined ? `En línea · ${latency} ms` : "En línea";
+  }
+  return source.health.detail || "Sin respuesta";
+}
+
+export default function FluxSettings() {
+  const [sources, setSources] = useState<FluxSource[]>([]);
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [cacheDir, setCacheDir] = useState("");
+  const [cacheMaxGb, setCacheMaxGb] = useState("20");
+  const [maxPeers, setMaxPeers] = useState("60");
+  const [seedEnabled, setSeedEnabled] = useState(false);
+
+  const refresh = useCallback(async () => {
+    try {
+      const [result, config] = await Promise.all([api.fluxSources(), api.config()]);
+      setSources(result.sources);
+      setCacheDir(String(config.flux_cache_dir ?? ""));
+      setCacheMaxGb(String(config.flux_cache_max_gb ?? 20));
+      setMaxPeers(String(config.flux_max_peers ?? 60));
+      setSeedEnabled(config.flux_seed_enabled === true);
+      setError(null);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+  }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  useEffect(() => {
+    const onChanged = () => refresh();
+    window.addEventListener("catodo:flux_sources_changed", onChanged);
+    return () => window.removeEventListener("catodo:flux_sources_changed", onChanged);
+  }, [refresh]);
+
+  const run = async (
+    key: string,
+    action: () => Promise<unknown>,
+    message?: string
+  ): Promise<boolean> => {
+    setBusy(key);
+    setError(null);
+    setNotice(null);
+    try {
+      await action();
+      await refresh();
+      if (message) setNotice(message);
+      return true;
+    } catch (cause) {
+      setError(errorMessage(cause));
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const add = () => {
+    const value = url.trim();
+    if (!value) {
+      setError("Pegá la URL del manifest.");
+      return;
+    }
+    run("add", () => api.addFluxSource(value), "Fuente agregada.").then((ok) => {
+      if (ok) setUrl("");
+    });
+  };
+
+  const saveLimits = () => {
+    const cache = Number(cacheMaxGb);
+    const peers = Number(maxPeers);
+    if (!Number.isFinite(cache) || cache <= 0) {
+      setError("El límite de caché debe ser un número mayor a 0.");
+      return;
+    }
+    if (!Number.isInteger(peers) || peers <= 0) {
+      setError("El máximo de peers debe ser un entero mayor a 0.");
+      return;
+    }
+    run(
+      "limits",
+      () =>
+        api.setConfig({
+          flux_cache_max_gb: cache,
+          flux_max_peers: peers,
+          flux_seed_enabled: seedEnabled,
+        }),
+      "Límites guardados."
+    );
+  };
+
+  const move = (source: FluxSource, delta: number) => {
+    const index = sources.findIndex((item) => item.id === source.id);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= sources.length) return;
+    const other = sources[target];
+    run(`move-${source.id}`, async () => {
+      await api.updateFluxSource(source.id, { order: other.order });
+      await api.updateFluxSource(other.id, { order: source.order });
+    });
+  };
+
+  return (
+    <div style={{ padding: "4px 8px" }}>
+      <div style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.5 }}>
+        Flux usa fuentes compatibles con el protocolo de addons de Stremio. Se valida el
+        manifest al agregar; no se ejecuta código de terceros.
+      </div>
+
+      <div style={sectionLabel}>AGREGAR FUENTE</div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <input
+          style={inputStyle}
+          value={url}
+          onChange={(event) => setUrl(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") add();
+          }}
+          placeholder="https://addon.example/manifest.json"
+          aria-label="URL del manifest de la fuente"
+        />
+        <button
+          type="button"
+          style={primaryButtonStyle}
+          disabled={busy === "add"}
+          onClick={add}
+        >
+          {busy === "add" ? "Validando…" : "Agregar"}
+        </button>
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          style={{
+            marginTop: 10,
+            padding: "8px 10px",
+            borderRadius: "var(--radius-sm)",
+            border: "1px solid color-mix(in srgb, var(--danger) 45%, var(--border))",
+            background: "color-mix(in srgb, var(--danger) 10%, transparent)",
+            color: "var(--danger)",
+            fontSize: 11,
+            fontFamily: "var(--font-mono)",
+          }}
+        >
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div
+          role="status"
+          style={{
+            marginTop: 10,
+            padding: "8px 10px",
+            borderRadius: "var(--radius-sm)",
+            border: "1px solid color-mix(in srgb, var(--accent) 40%, var(--border))",
+            background: "color-mix(in srgb, var(--accent) 10%, transparent)",
+            color: "var(--text)",
+            fontSize: 11,
+            fontFamily: "var(--font-mono)",
+          }}
+        >
+          {notice}
+        </div>
+      )}
+
+      <div style={sectionLabel}>FUENTES INSTALADAS</div>
+      {sources.length === 0 ? (
+        <div style={{ padding: "10px 8px", fontSize: 11, color: "var(--text-dim)", opacity: 0.75 }}>
+          Todavía no hay fuentes. Pegá una URL de manifest para empezar.
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          {sources.map((source) => (
+            <div
+              key={source.id}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                flexWrap: "wrap",
+                padding: "10px 4px",
+                borderBottom: "1px solid var(--border)",
+              }}
+            >
+              <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ fontSize: 13, color: "var(--text)" }}>
+                    {source.manifest.name}
+                  </span>
+                  <span
+                    style={{
+                      fontSize: 9.5,
+                      fontFamily: "var(--font-mono)",
+                      letterSpacing: 0.6,
+                      padding: "2px 6px",
+                      borderRadius: 999,
+                      border: "1px solid var(--border)",
+                      color: source.enabled && source.health.ok ? "var(--accent)" : "var(--text-dim)",
+                      maxWidth: 190,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                    title={healthText(source)}
+                  >
+                    {healthText(source)}
+                  </span>
+                </div>
+                <div
+                  style={{
+                    marginTop: 3,
+                    fontSize: 10,
+                    fontFamily: "var(--font-mono)",
+                    color: "var(--text-dim)",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                  title={source.url}
+                >
+                  {source.manifest.id} · {source.url}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                style={buttonStyle}
+                disabled={busy !== null}
+                onClick={() => move(source, -1)}
+                aria-label={`Subir ${source.manifest.name}`}
+                title="Subir"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                style={buttonStyle}
+                disabled={busy !== null}
+                onClick={() => move(source, 1)}
+                aria-label={`Bajar ${source.manifest.name}`}
+                title="Bajar"
+              >
+                ↓
+              </button>
+              <button
+                type="button"
+                style={buttonStyle}
+                disabled={busy !== null}
+                onClick={() =>
+                  run(
+                    `toggle-${source.id}`,
+                    () => api.updateFluxSource(source.id, { enabled: !source.enabled }),
+                    source.enabled ? "Fuente pausada." : "Fuente habilitada."
+                  )
+                }
+              >
+                {source.enabled ? "Pausar" : "Activar"}
+              </button>
+              <button
+                type="button"
+                style={buttonStyle}
+                disabled={busy !== null}
+                onClick={() => run(`test-${source.id}`, () => api.testFluxSource(source.id))}
+              >
+                Probar
+              </button>
+              <button
+                type="button"
+                style={dangerButtonStyle}
+                disabled={busy !== null}
+                onClick={() => {
+                  if (!window.confirm(`¿Quitar la fuente ${source.manifest.name}?`)) return;
+                  run(`remove-${source.id}`, () => api.removeFluxSource(source.id));
+                }}
+                aria-label={`Quitar ${source.manifest.name}`}
+              >
+                <Icon name="x" size={13} strokeWidth={2} color="currentColor" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div style={sectionLabel}>LÍMITES DEL MOTOR P2P</div>
+      <div style={{ display: "grid", gap: 8, padding: "0 4px" }}>
+        <div
+          style={{
+            padding: "7px 9px",
+            border: "1px solid var(--border)",
+            borderRadius: "var(--radius-sm)",
+            background: "color-mix(in srgb, var(--text) 3%, transparent)",
+            fontFamily: "var(--font-mono)",
+            fontSize: 10,
+            color: "var(--text-dim)",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+          title={cacheDir}
+        >
+          CACHÉ · {cacheDir || "sin configurar"}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: "var(--text-dim)" }}>
+            Caché máxima (GB)
+            <input
+              style={{ ...inputStyle, flex: "0 0 92px", width: 92 }}
+              type="number"
+              min={1}
+              value={cacheMaxGb}
+              onChange={(event) => setCacheMaxGb(event.target.value)}
+            />
+          </label>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: "var(--text-dim)" }}>
+            Máx. peers
+            <input
+              style={{ ...inputStyle, flex: "0 0 92px", width: 92 }}
+              type="number"
+              min={1}
+              value={maxPeers}
+              onChange={(event) => setMaxPeers(event.target.value)}
+            />
+          </label>
+          <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 11, color: "var(--text-dim)" }}>
+            <input
+              type="checkbox"
+              checked={seedEnabled}
+              onChange={(event) => setSeedEnabled(event.target.checked)}
+            />
+            Seeding al cerrar
+          </label>
+          <button
+            type="button"
+            style={buttonStyle}
+            disabled={busy === "limits"}
+            onClick={saveLimits}
+          >
+            {busy === "limits" ? "Guardando…" : "Guardar límites"}
+          </button>
+        </div>
+      </div>
+
+      <div style={{ ...sectionLabel, marginTop: 8 }}>NOTA</div>
+      <div style={{ padding: "0 8px", fontSize: 10.5, color: "var(--text-dim)", opacity: 0.75 }}>
+        En este primer corte Flux administra y valida fuentes y guarda los límites del
+        motor. El discovery, la reproducción y el motor P2P se conectan en la próxima
+        etapa.
+      </div>
+    </div>
+  );
+}

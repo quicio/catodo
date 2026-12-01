@@ -35,6 +35,7 @@ import EmissionSettings from "./EmissionSettings";
 import ShortcutSettings from "./ShortcutSettings";
 import WallpaperSettings from "./WallpaperSettings";
 import IptvSettings from "./IptvSettings";
+import FluxSettings from "./FluxSettings";
 import type { SharedHomeState } from "./home/types";
 
 type TabId =
@@ -42,6 +43,7 @@ type TabId =
   | "canales"
   | "iptv"
   | "emision"
+  | "fuentes"
   | "atajos"
   | "modos"
   | "arcade"
@@ -56,6 +58,7 @@ const TAB_LABELS: Record<TabId, string> = {
   canales: "Canales",
   iptv: "IPTV",
   emision: "Emisión",
+  fuentes: "Fuentes",
   atajos: "Atajos",
   modos: "Modos",
   arcade: "Arcade",
@@ -68,7 +71,7 @@ const TAB_LABELS: Record<TabId, string> = {
 
 const TAB_GROUPS: { label: string; tabs: TabId[] }[] = [
   { label: "SISTEMA", tabs: ["general", "dominio"] },
-  { label: "CONTENIDO", tabs: ["canales", "iptv", "emision"] },
+  { label: "CONTENIDO", tabs: ["canales", "iptv", "emision", "fuentes"] },
   { label: "CONTROL", tabs: ["atajos", "modos", "arcade"] },
   { label: "ESTILO", tabs: ["apariencia", "fondo", "tipografia", "efectos"] },
 ];
@@ -259,6 +262,17 @@ export default function AppearanceSettings({
   const [renameValue, setRenameValue] = useState("");
   const [version, setVersion] = useState("");
   const [devices, setDevices] = useState<PairDevice[]>([]);
+
+  // Otros canales (por ejemplo Flux) pueden abrir Ajustes directamente en una
+  // sección concreta.
+  useEffect(() => {
+    const onOpenTab = (event: Event) => {
+      const tabId = (event as CustomEvent<{ tab?: string }>).detail?.tab;
+      if (tabId && tabId in TAB_LABELS) setTab(tabId as TabId);
+    };
+    window.addEventListener("catodo:open-settings-tab", onOpenTab);
+    return () => window.removeEventListener("catodo:open-settings-tab", onOpenTab);
+  }, []);
 
   const refreshDevices = async () => {
     try {
@@ -480,6 +494,9 @@ export default function AppearanceSettings({
 
       {/* ==== EMISIÓN ==== */}
       {tab === "emision" && <EmissionSettings />}
+
+      {/* ==== FUENTES (FLUX) ==== */}
+      {tab === "fuentes" && <FluxSettings />}
 
       {/* ==== ATAJOS ==== */}
       {tab === "atajos" && <ShortcutSettings />}
