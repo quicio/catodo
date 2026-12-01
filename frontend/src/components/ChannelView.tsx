@@ -9,7 +9,17 @@ const REGISTRY: Record<string, React.FC<{ volume: number; state: AppState }>> = 
   spotify: Spotify,
 };
 
-export default function ChannelView({ current, volume, state }: { current: ChannelInfo | null; volume: number; state: AppState }) {
+export default function ChannelView({
+  current,
+  volume,
+  state,
+  onHome,
+}: {
+  current: ChannelInfo | null;
+  volume: number;
+  state: AppState;
+  onHome?: () => void;
+}) {
   if (!current) {
     return (
       <div className="channel-view placeholder">
@@ -21,7 +31,7 @@ export default function ChannelView({ current, volume, state }: { current: Chann
   if (current.type === "app") {
     return (
       <div className="channel-view">
-        <MediaChannel channelId={current.id} volume={volume} />
+        <MediaChannel channelId={current.id} volume={volume} onHome={onHome} />
       </div>
     );
   }

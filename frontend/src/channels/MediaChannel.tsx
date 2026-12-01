@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { api } from "../api/client";
 import { Icon, type IconName } from "../icons";
 import Anime4KCanvas from "../webgl/Anime4KCanvas";
 
@@ -95,6 +96,324 @@ interface MediaState {
   selected_subtitle?: number | null;
 }
 
+interface MediaSkin {
+  id: string;
+  name: string;
+  panel: {
+    background: string;
+    border: string;
+    radius: string;
+    shadow: string;
+    backdrop: string;
+  };
+  primary: {
+    background: string;
+    color: string;
+    radius: string;
+    shadow: string;
+  };
+  secondary: {
+    background: string;
+    color: string;
+    border: string;
+  };
+  text: string;
+  dim: string;
+  accent: string;
+  badge: { background: string; color: string };
+  progress: { track: string; fill: string };
+  topbar: { background: string; border: string; color: string };
+  pill: { background: string; border: string; color: string; radius: string };
+  list: { background: string; border: string; active: string };
+  menu: { background: string; border: string; active: string };
+  labelFont: string;
+  labelSpacing: string;
+}
+
+const MEDIA_SKINS: MediaSkin[] = [
+  {
+    id: "obsidian",
+    name: "Obsidian",
+    panel: {
+      background: "rgba(18,16,14,0.90)",
+      border: "1px solid rgba(255,255,255,0.09)",
+      radius: "16px",
+      shadow: "0 18px 50px rgba(0,0,0,0.65)",
+      backdrop: "blur(16px)",
+    },
+    primary: {
+      background: "#ff8a1f",
+      color: "#1a0f02",
+      radius: "50%",
+      shadow: "0 8px 24px rgba(255,138,31,0.30)",
+    },
+    secondary: {
+      background: "rgba(255,255,255,0.045)",
+      color: "rgba(244,239,232,0.82)",
+      border: "1px solid rgba(255,255,255,0.10)",
+    },
+    text: "#f4efe8",
+    dim: "rgba(244,239,232,0.56)",
+    accent: "#ff8a1f",
+    badge: { background: "rgba(255,138,31,0.16)", color: "#ff9a3d" },
+    progress: { track: "rgba(255,255,255,0.14)", fill: "#ff8a1f" },
+    topbar: {
+      background: "rgba(20,18,16,0.82)",
+      border: "1px solid rgba(255,255,255,0.09)",
+      color: "#f4efe8",
+    },
+    pill: {
+      background: "rgba(255,255,255,0.045)",
+      border: "1px solid rgba(255,255,255,0.10)",
+      color: "rgba(244,239,232,0.82)",
+      radius: "999px",
+    },
+    list: {
+      background: "rgba(16,14,12,0.95)",
+      border: "1px solid rgba(255,255,255,0.09)",
+      active: "rgba(255,138,31,0.14)",
+    },
+    menu: {
+      background: "rgba(22,20,18,0.97)",
+      border: "1px solid rgba(255,255,255,0.10)",
+      active: "rgba(255,138,31,0.12)",
+    },
+    labelFont: "var(--font-mono)",
+    labelSpacing: "0.8px",
+  },
+  {
+    id: "cristal",
+    name: "Cristal",
+    panel: {
+      background: "color-mix(in srgb, var(--bg) 62%, transparent)",
+      border: "1px solid rgba(255,255,255,0.10)",
+      radius: "var(--radius-lg)",
+      shadow: "0 12px 40px rgba(0,0,0,0.60)",
+      backdrop: "blur(12px)",
+    },
+    primary: {
+      background: "var(--accent)",
+      color: "var(--bg)",
+      radius: "50%",
+      shadow: "0 6px 20px color-mix(in srgb, var(--accent) 40%, transparent)",
+    },
+    secondary: {
+      background: "rgba(255,255,255,0.08)",
+      color: "var(--text)",
+      border: "1px solid transparent",
+    },
+    text: "var(--text)",
+    dim: "rgba(255,255,255,0.70)",
+    accent: "var(--accent)",
+    badge: {
+      background: "color-mix(in srgb, var(--accent) 20%, transparent)",
+      color: "var(--accent)",
+    },
+    progress: {
+      track: "rgba(255,255,255,0.10)",
+      fill: "linear-gradient(90deg, var(--accent), var(--accent-soft))",
+    },
+    topbar: {
+      background: "rgba(0,0,0,0.55)",
+      border: "1px solid rgba(255,255,255,0.16)",
+      color: "var(--text)",
+    },
+    pill: {
+      background: "rgba(255,255,255,0.05)",
+      border: "1px solid rgba(255,255,255,0.14)",
+      color: "var(--text)",
+      radius: "999px",
+    },
+    list: {
+      background: "rgba(0,0,0,0.85)",
+      border: "1px solid rgba(255,255,255,0.10)",
+      active: "rgba(255,255,255,0.15)",
+    },
+    menu: {
+      background: "color-mix(in srgb, var(--bg) 92%, transparent)",
+      border: "1px solid rgba(255,255,255,0.12)",
+      active: "rgba(255,255,255,0.12)",
+    },
+    labelFont: "var(--font-mono)",
+    labelSpacing: "0.8px",
+  },
+  {
+    id: "minimal",
+    name: "Minimal",
+    panel: {
+      background: "rgba(0,0,0,0.62)",
+      border: "1px solid transparent",
+      radius: "12px",
+      shadow: "0 10px 30px rgba(0,0,0,0.35)",
+      backdrop: "blur(6px)",
+    },
+    primary: {
+      background: "#f5f5f5",
+      color: "#0a0a0a",
+      radius: "50%",
+      shadow: "none",
+    },
+    secondary: {
+      background: "transparent",
+      color: "rgba(255,255,255,0.78)",
+      border: "1px solid rgba(255,255,255,0.20)",
+    },
+    text: "rgba(255,255,255,0.92)",
+    dim: "rgba(255,255,255,0.62)",
+    accent: "#ffffff",
+    badge: { background: "rgba(255,255,255,0.14)", color: "#ffffff" },
+    progress: { track: "rgba(255,255,255,0.16)", fill: "#ffffff" },
+    topbar: {
+      background: "rgba(0,0,0,0.52)",
+      border: "1px solid rgba(255,255,255,0.20)",
+      color: "#ffffff",
+    },
+    pill: {
+      background: "transparent",
+      border: "1px solid rgba(255,255,255,0.18)",
+      color: "rgba(255,255,255,0.82)",
+      radius: "999px",
+    },
+    list: {
+      background: "rgba(10,10,10,0.92)",
+      border: "1px solid rgba(255,255,255,0.12)",
+      active: "rgba(255,255,255,0.12)",
+    },
+    menu: {
+      background: "rgba(14,14,14,0.94)",
+      border: "1px solid rgba(255,255,255,0.12)",
+      active: "rgba(255,255,255,0.10)",
+    },
+    labelFont: "var(--font-mono)",
+    labelSpacing: "0.4px",
+  },
+  {
+    id: "cine",
+    name: "Cine",
+    panel: {
+      background: "rgba(12,9,4,0.92)",
+      border: "1px solid rgba(245,166,35,0.26)",
+      radius: "5px",
+      shadow: "0 16px 38px rgba(0,0,0,0.65)",
+      backdrop: "blur(14px)",
+    },
+    primary: {
+      background: "#f5a623",
+      color: "#140d02",
+      radius: "4px",
+      shadow: "0 6px 16px rgba(245,166,35,0.22)",
+    },
+    secondary: {
+      background: "rgba(245,166,35,0.08)",
+      color: "#f7e6c4",
+      border: "1px solid rgba(245,166,35,0.22)",
+    },
+    text: "#f7e6c4",
+    dim: "rgba(247,230,196,0.62)",
+    accent: "#f5a623",
+    badge: { background: "rgba(245,166,35,0.18)", color: "#f5a623" },
+    progress: { track: "rgba(245,166,35,0.16)", fill: "#f5a623" },
+    topbar: {
+      background: "rgba(12,9,4,0.88)",
+      border: "1px solid rgba(245,166,35,0.28)",
+      color: "#f7e6c4",
+    },
+    pill: {
+      background: "rgba(245,166,35,0.06)",
+      border: "1px solid rgba(245,166,35,0.28)",
+      color: "#f7e6c4",
+      radius: "4px",
+    },
+    list: {
+      background: "rgba(14,11,6,0.96)",
+      border: "1px solid rgba(245,166,35,0.22)",
+      active: "rgba(245,166,35,0.14)",
+    },
+    menu: {
+      background: "rgba(18,13,6,0.97)",
+      border: "1px solid rgba(245,166,35,0.22)",
+      active: "rgba(245,166,35,0.12)",
+    },
+    labelFont: "var(--font-mono)",
+    labelSpacing: "1.1px",
+  },
+  {
+    id: "neon",
+    name: "Neón",
+    panel: {
+      background: "rgba(8,6,18,0.74)",
+      border: "1px solid color-mix(in srgb, var(--accent) 50%, transparent)",
+      radius: "18px",
+      shadow:
+        "0 12px 40px rgba(0,0,0,0.60), 0 0 26px color-mix(in srgb, var(--accent) 16%, transparent)",
+      backdrop: "blur(14px)",
+    },
+    primary: {
+      background: "var(--accent)",
+      color: "var(--bg)",
+      radius: "50%",
+      shadow: "0 6px 20px color-mix(in srgb, var(--accent) 35%, transparent)",
+    },
+    secondary: {
+      background: "rgba(255,255,255,0.04)",
+      color: "var(--accent-soft)",
+      border: "1px solid color-mix(in srgb, var(--accent) 34%, transparent)",
+    },
+    text: "#f7f4ff",
+    dim: "rgba(247,244,255,0.60)",
+    accent: "var(--accent)",
+    badge: {
+      background: "color-mix(in srgb, var(--accent) 18%, transparent)",
+      color: "var(--accent)",
+    },
+    progress: { track: "rgba(255,255,255,0.12)", fill: "var(--accent)" },
+    topbar: {
+      background: "rgba(8,6,18,0.70)",
+      border: "1px solid color-mix(in srgb, var(--accent) 34%, transparent)",
+      color: "#f7f4ff",
+    },
+    pill: {
+      background: "rgba(255,255,255,0.04)",
+      border: "1px solid color-mix(in srgb, var(--accent) 30%, transparent)",
+      color: "var(--accent-soft)",
+      radius: "999px",
+    },
+    list: {
+      background: "rgba(10,8,22,0.94)",
+      border: "1px solid color-mix(in srgb, var(--accent) 28%, transparent)",
+      active: "color-mix(in srgb, var(--accent) 14%, transparent)",
+    },
+    menu: {
+      background: "rgba(12,9,26,0.96)",
+      border: "1px solid color-mix(in srgb, var(--accent) 28%, transparent)",
+      active: "color-mix(in srgb, var(--accent) 12%, transparent)",
+    },
+    labelFont: "var(--font-mono)",
+    labelSpacing: "1.2px",
+  },
+];
+
+const MEDIA_SKIN_KEY = "catodo:media-skin:v2";
+
+const UI = {
+  panelWidth: "clamp(320px, 56vw, 560px)",
+  panelBottom: "clamp(20px, 10vh, 96px)",
+  panelPadding:
+    "clamp(10px, 1.5vh, 16px) clamp(12px, 1.8vw, 20px) clamp(10px, 1.3vh, 14px)",
+  panelGap: "clamp(6px, 1.2vw, 12px)",
+  playSize: "clamp(48px, 7.4vh, 72px)",
+  ctrlSize: "clamp(38px, 5.8vh, 58px)",
+  smallSize: "clamp(32px, 4.6vh, 44px)",
+  titleFont: "clamp(12px, 1.6vh, 15px)",
+  timeFont: "clamp(11px, 1.4vh, 14px)",
+  smallFont: "clamp(9px, 1.2vh, 10px)",
+  progress: "clamp(4px, 0.9vh, 7px)",
+  topbarPad: "clamp(6px, 1vh, 8px) clamp(10px, 1.6vw, 16px)",
+  pillPad: "clamp(4px, 0.8vh, 6px) clamp(8px, 1.2vw, 12px)",
+  listWidth: "clamp(280px, 32vw, 360px)",
+  menuWidth: "clamp(280px, 30vw, 380px)",
+} as const;
+
 const LANGUAGE_NAMES: Record<string, string> = {
   spa: "Español",
   es: "Español",
@@ -123,18 +442,6 @@ function languageName(language?: string | null): string {
   return LANGUAGE_NAMES[key] || LANGUAGE_NAMES[key.slice(0, 3)] || language.toUpperCase();
 }
 
-function audioTrackLabel(track: AudioTrack, detailed = false): string {
-  const parts = [languageName(track.language)];
-  if (track.title) parts.push(track.title);
-  if (detailed) {
-    if (track.title && track.codec) parts.push(track.codec.toUpperCase());
-    if (track.channels) parts.push(`${track.channels} canales`);
-  } else if (!track.title && track.codec) {
-    parts.push(track.codec.toUpperCase());
-  }
-  return parts.join(" · ");
-}
-
 function subtitleTrackLabel(track: SubtitleTrack): string {
   const base =
     track.label ||
@@ -149,7 +456,24 @@ interface EffectDef {
   a4k?: boolean;
 }
 
-export default function MediaChannel({ channelId, volume }: { channelId: string; volume: number }) {
+type PanelTab = "audio" | "subs" | "speed";
+
+const MEDIA_RATE_KEY = "catodo:media-rate";
+const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+function formatRate(rate: number): string {
+  return `${Number.isInteger(rate) ? rate.toFixed(1) : String(rate)}×`;
+}
+
+export default function MediaChannel({
+  channelId,
+  volume,
+  onHome,
+}: {
+  channelId: string;
+  volume: number;
+  onHome?: () => void;
+}) {
   const [state, setState] = useState<MediaState | null>(null);
   const [showList, setShowList] = useState(false);
   const [key, setKey] = useState(0);
@@ -159,13 +483,37 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
   const [duration, setDuration] = useState(0);
   const [srcTs, setSrcTs] = useState(Date.now());
   const [effectIndex, setEffectIndex] = useState(0);
-  const [openMenu, setOpenMenu] = useState<"audio" | "subs" | null>(null);
+  const [panel, setPanel] = useState<PanelTab | null>(null);
+  const [playbackRate, setPlaybackRate] = useState(() => {
+    try {
+      const stored = Number(window.localStorage.getItem(MEDIA_RATE_KEY));
+      return Number.isFinite(stored) && stored >= 0.5 && stored <= 2 ? stored : 1;
+    } catch {
+      return 1;
+    }
+  });
   const [preparing, setPreparing] = useState<"episode" | "audio" | null>("episode");
   const [playbackError, setPlaybackError] = useState(false);
+  const [skinId, setSkinId] = useState(() => {
+    try {
+      const stored = window.localStorage.getItem(MEDIA_SKIN_KEY);
+      return MEDIA_SKINS.some((entry) => entry.id === stored)
+        ? (stored as string)
+        : MEDIA_SKINS[0].id;
+    } catch {
+      return MEDIA_SKINS[0].id;
+    }
+  });
+  const [volumeDraft, setVolumeDraft] = useState(volume);
+  const [compact, setCompact] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const resumeAtRef = useRef<number | null>(null);
   const lastSavedRef = useRef(0);
   const loadedRelRef = useRef<string | null>(null);
+  const lastVolumeRef = useRef(volume > 0 ? volume : 50);
+  const volumeTimerRef = useRef<number | null>(null);
+  const volumeDraggingRef = useRef(false);
+  const skin = MEDIA_SKINS.find((entry) => entry.id === skinId) ?? MEDIA_SKINS[0];
 
   const chApi = (suffix: string) => `/api/channels/${channelId}${suffix}`;
 
@@ -217,6 +565,26 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
     setControlsVisible(true);
   };
 
+  const applyVolume = (value: number) => {
+    const next = Math.max(0, Math.min(100, Math.round(value)));
+    setVolumeDraft(next);
+    if (next > 0) lastVolumeRef.current = next;
+    const v = videoRef.current;
+    if (v) v.volume = next / 100;
+    if (volumeTimerRef.current !== null) clearTimeout(volumeTimerRef.current);
+    volumeTimerRef.current = window.setTimeout(() => {
+      api.volume(next).catch(() => {});
+    }, 120);
+  };
+
+  const toggleMute = () => {
+    if (volumeDraft > 0) {
+      applyVolume(0);
+    } else {
+      applyVolume(lastVolumeRef.current || 50);
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
@@ -239,7 +607,7 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
       if (timer !== null) clearTimeout(timer);
       timer = window.setTimeout(() => {
         setControlsVisible(false);
-        setOpenMenu(null);
+        setPanel(null);
       }, 4000);
     };
     wake();
@@ -251,11 +619,44 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
     };
   }, []);
 
-  // Apply global volume to the video element
+  // Apply global volume to the video element, including when `key` recreates
+  // the <video> after an episode or audio-track change.
+  useEffect(() => {
+    if (!volumeDraggingRef.current) {
+      setVolumeDraft(volume);
+      if (volume > 0) lastVolumeRef.current = volume;
+      const v = videoRef.current;
+      if (v) v.volume = volume / 100;
+    }
+  }, [volume, key]);
+
   useEffect(() => {
     const v = videoRef.current;
-    if (v) v.volume = volume / 100;
-  }, [volume]);
+    if (v) v.playbackRate = playbackRate;
+    try {
+      window.localStorage.setItem(MEDIA_RATE_KEY, String(playbackRate));
+    } catch {}
+  }, [playbackRate, key]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(MEDIA_SKIN_KEY, skinId);
+    } catch {}
+  }, [skinId]);
+
+  useEffect(() => {
+    const update = () => setCompact(window.innerWidth < 1000 || window.innerHeight < 620);
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (volumeTimerRef.current !== null) clearTimeout(volumeTimerRef.current);
+    },
+    [],
+  );
 
   // Al desmontar (cambio de canal, Home, cierre) guardar el avance. sendBeacon
   // sobrevive al desmontaje; keepalive es el fallback.
@@ -363,7 +764,6 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
       setState((prev) => (prev ? { ...prev, selected_audio: ordinal } : prev));
       resumeAtRef.current = at;
       lastSavedRef.current = at;
-      setOpenMenu(null);
       setPreparing("audio");
       setPlaybackError(false);
       setKey((k) => k + 1);
@@ -385,7 +785,31 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
       setState((prev) =>
         prev ? { ...prev, selected_subtitle: ordinal } : prev,
       );
-      setOpenMenu(null);
+    } catch {}
+  };
+
+  const chooseRate = (rate: number) => {
+    setPlaybackRate(rate);
+    const v = videoRef.current;
+    if (v) v.playbackRate = rate;
+  };
+
+  const togglePanel = (tab: PanelTab) => {
+    setPanel((current) => (current === tab ? null : tab));
+    setControlsVisible(true);
+  };
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen();
+  };
+
+  const togglePip = async () => {
+    const v = videoRef.current;
+    if (!v || !document.pictureInPictureEnabled) return;
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await v.requestPictureInPicture();
     } catch {}
   };
 
@@ -417,7 +841,7 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
           background: "#000",
           display: "grid",
           placeItems: "center",
-          color: "var(--text)",
+          color: skin.text,
           fontSize: 18,
           opacity: 0.6,
         }}
@@ -434,9 +858,15 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
   const current = state.current;
   const currentContext = isMovies
     ? ""
-    : current.collection
+    : current.collection && current.collection !== current.series
       ? `${current.collection} · ${current.series}`
       : current.series;
+  const mainTitle = isMovies ? current.name : current.series || current.name;
+  const subTitle = isMovies
+    ? [currentContext, current.season].filter(Boolean).join(" · ") || "Película"
+    : [current.name !== mainTitle ? current.name : "", current.season]
+        .filter(Boolean)
+        .join(" · ") || currentContext;
   const audioTracks = state.audio_tracks ?? [];
   const subtitleTracks = state.subtitle_tracks ?? [];
   const selectedAudio =
@@ -447,47 +877,57 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
     subtitleTracks.find((track) => track.ordinal === state.selected_subtitle) ??
     null;
 
-  const episodeButton = (episode: Episode) => (
-    <button
-      key={episode.rel}
-      onClick={() => pickEpisode(episode.rel)}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 8,
-        width: "100%",
-        textAlign: "left",
-        padding: "8px 10px",
-        borderRadius: "var(--radius-md)",
-        background:
-          episode.rel === current.rel ? "rgba(255,255,255,0.15)" : "transparent",
-        border: "none",
-        color: "var(--text)",
-        fontSize: 13,
-        cursor: "pointer",
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-      }}
-    >
-      <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
-        {episode.name}
-      </span>
-      {episode.watched ? (
-        <span style={{ opacity: 0.45, fontSize: 11 }}>✓</span>
-      ) : episode.position_seconds && episode.position_seconds > 0 ? (
-        <span
-          style={{
-            fontFamily: "var(--font-mono)",
-            fontSize: 10,
-            opacity: 0.55,
-          }}
-        >
-          ▶ {fmtTime(episode.position_seconds)}
+  const episodeButton = (episode: Episode) => {
+    const active = episode.rel === current.rel;
+    return (
+      <button
+        key={episode.rel}
+        onClick={() => pickEpisode(episode.rel)}
+        className={active ? "media-episode active" : "media-episode"}
+        style={
+          {
+            "--episode-bg": active ? skin.list.active : "transparent",
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            width: "100%",
+            textAlign: "left",
+            padding: "8px 10px",
+            borderRadius: "var(--radius-md)",
+            border: "none",
+            color: skin.text,
+            fontSize: 13,
+            cursor: "pointer",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          } as React.CSSProperties
+        }
+      >
+        <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
+          {episode.name}
         </span>
-      ) : null}
-    </button>
-  );
+        {episode.watched ? (
+          <Icon name="check" size={12} strokeWidth={2} color={skin.dim} />
+        ) : episode.position_seconds && episode.position_seconds > 0 ? (
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 4,
+              fontFamily: "var(--font-mono)",
+              fontSize: 10,
+              fontVariantNumeric: "tabular-nums",
+              color: skin.dim,
+            }}
+          >
+            <Icon name="play" size={9} strokeWidth={2} color={skin.dim} />
+            {fmtTime(episode.position_seconds)}
+          </span>
+        ) : null}
+      </button>
+    );
+  };
 
   const seasonBlock = (season: EpisodeGroup) => (
     <div key={season.name || "__loose"}>
@@ -498,7 +938,7 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
             fontSize: 11,
             textTransform: "uppercase",
             letterSpacing: 1,
-            opacity: 0.4,
+            color: skin.dim,
           }}
         >
           {season.name}
@@ -516,7 +956,7 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
           fontSize: 12,
           textTransform: "uppercase",
           letterSpacing: 1,
-          opacity: 0.5,
+          color: skin.dim,
         }}
       >
         {series.name}
@@ -525,50 +965,17 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
     </div>
   );
 
-  const trackButton = (
-    label: string,
-    active: boolean,
-    onClick: () => void,
-  ) => (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 6,
-        maxWidth: "100%",
-        padding: "6px 12px",
-        borderRadius: 999,
-        border: `1px solid ${
-          active ? "color-mix(in srgb, var(--accent) 55%, transparent)" : "rgba(255,255,255,0.14)"
-        }`,
-        background: active
-          ? "color-mix(in srgb, var(--accent) 16%, transparent)"
-          : "rgba(255,255,255,0.05)",
-        color: "var(--text)",
-        fontFamily: "var(--font-mono)",
-        fontSize: 10,
-        letterSpacing: 0.8,
-        cursor: "pointer",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
-      }}
-    >
-      {label}
-    </button>
-  );
-
-  const menuOption = (
+  const panelOption = (
     key: string,
     label: string,
     active: boolean,
     onClick: () => void,
+    meta?: string,
   ) => (
     <button
       key={key}
       type="button"
+      className="media-menu-option"
       onClick={onClick}
       style={{
         display: "flex",
@@ -578,24 +985,112 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
         padding: "9px 10px",
         border: "none",
         borderRadius: "var(--radius-md)",
-        background: active ? "rgba(255,255,255,0.12)" : "transparent",
-        color: "var(--text)",
-        fontSize: 12,
+        background: active ? skin.menu.active : "transparent",
+        color: skin.text,
+        fontSize: "clamp(11px, 1.3vh, 13px)",
         textAlign: "left",
         cursor: "pointer",
       }}
     >
-      <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
+      <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
         {label}
       </span>
+      {meta && (
+        <span
+          style={{
+            flexShrink: 0,
+            fontFamily: "var(--font-mono)",
+            fontSize: 9,
+            color: skin.dim,
+          }}
+        >
+          {meta}
+        </span>
+      )}
       {active && (
-        <Icon name="check" size={14} strokeWidth={2} color="var(--accent)" />
+        <Icon name="check" size={14} strokeWidth={2} color={skin.accent} />
       )}
     </button>
   );
 
+  const panelTab = (id: PanelTab, label: string) => (
+    <button
+      key={id}
+      type="button"
+      onClick={() => setPanel(id)}
+      style={{
+        flex: 1,
+        padding: "8px 0",
+        border: "none",
+        borderBottom: `2px solid ${panel === id ? skin.accent : "transparent"}`,
+        background: "transparent",
+        color: panel === id ? skin.accent : skin.dim,
+        fontFamily: skin.labelFont,
+        fontSize: UI.smallFont,
+        letterSpacing: skin.labelSpacing,
+        textTransform: "uppercase",
+        cursor: "pointer",
+      }}
+    >
+      {label}
+    </button>
+  );
+
+  const utilityButton = (
+    label: string,
+    active: boolean,
+    onClick: () => void,
+    title = label,
+  ) => (
+    <button
+      type="button"
+      className="media-pill"
+      onClick={onClick}
+      title={title}
+      aria-label={title}
+      style={{
+        height: "clamp(32px, 4.6vh, 40px)",
+        minWidth: "clamp(34px, 4.2vh, 44px)",
+        padding: "0 clamp(8px, 1vw, 12px)",
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+        border: active ? `1px solid ${skin.accent}` : skin.secondary.border,
+        borderRadius: skin.pill.radius,
+        background: active ? skin.menu.active : skin.secondary.background,
+        color: active ? skin.accent : skin.secondary.color,
+        fontFamily: skin.labelFont,
+        fontSize: UI.smallFont,
+        letterSpacing: skin.labelSpacing,
+        whiteSpace: "nowrap",
+        cursor: "pointer",
+      }}
+    >
+      {label}
+    </button>
+  );
+
+  const skinVars = { "--media-accent": skin.accent } as React.CSSProperties;
+  const timeStyle: React.CSSProperties = {
+    fontFamily: "var(--font-mono)",
+    fontSize: UI.timeFont,
+    fontVariantNumeric: "tabular-nums",
+    color: skin.dim,
+    whiteSpace: "nowrap",
+  };
+
   return (
-    <div style={{ position: "absolute", inset: 0, background: "#000", color: "var(--text)" }}>
+    <div
+      className="media-root"
+      style={{
+        ...skinVars,
+        position: "absolute",
+        inset: 0,
+        background: "#000",
+        color: skin.text,
+      }}
+    >
       <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
         <video
           ref={videoRef}
@@ -605,7 +1100,7 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
           playsInline
           onClick={() => {
             setControlsVisible(true);
-            setOpenMenu(null);
+            setPanel(null);
           }}
           onPlay={() => {
             setIsPlaying(true);
@@ -639,6 +1134,8 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
             setPreparing(null);
             setPlaybackError(false);
             setDuration(v.duration);
+            if (!volumeDraggingRef.current) v.volume = volume / 100;
+            v.playbackRate = playbackRate;
             const target =
               resumeAtRef.current ??
               (current?.watched ? 0 : current?.position_seconds) ??
@@ -726,40 +1223,227 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
         )}
       </div>
 
-      {/* Top bar with series + episode info */}
+      {/* Barra superior: marca, skin y salida. Se oculta con los controles. */}
       <div
+        className="media-topbar"
         style={{
           position: "absolute",
-          top: 16,
-          left: 16,
-          right: 16,
+          top: "clamp(10px, 2.5vh, 16px)",
+          left: "clamp(10px, 1.5vw, 16px)",
+          right: "clamp(10px, 1.5vw, 16px)",
           display: "flex",
           alignItems: "center",
-          gap: 12,
-          pointerEvents: "none",
+          justifyContent: "space-between",
+          gap: 10,
+          opacity: controlsVisible ? 1 : 0,
+          transform: controlsVisible ? "translateY(0)" : "translateY(-10px)",
+          transition: "opacity 0.28s ease, transform 0.28s ease",
+          pointerEvents: controlsVisible ? "auto" : "none",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+          <span
+            style={{
+              display: "grid",
+              placeItems: "center",
+              width: compact ? 22 : 26,
+              height: compact ? 22 : 26,
+              flexShrink: 0,
+              borderRadius: 7,
+              background: skin.badge.background,
+              color: skin.accent,
+            }}
+          >
+            <Icon
+              name="clapperboard"
+              size={compact ? 13 : 15}
+              strokeWidth={2}
+              color="currentColor"
+            />
+          </span>
+          <span
+            style={{
+              fontFamily: "var(--font-display)",
+              fontSize: compact ? 10 : 12,
+              fontWeight: 700,
+              letterSpacing: 2,
+              color: skin.text,
+              textShadow: "0 1px 3px rgba(0,0,0,0.55)",
+            }}
+          >
+            CÁTODO
+          </span>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+          <label
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "clamp(3px, 0.6vh, 5px) clamp(6px, 0.9vw, 10px)",
+              background: skin.topbar.background,
+              border: skin.topbar.border,
+              borderRadius: skin.pill.radius,
+              color: skin.topbar.color,
+              backdropFilter: skin.panel.backdrop,
+              textShadow: "0 1px 3px rgba(0,0,0,0.55)",
+            }}
+          >
+            <span
+              style={{
+                fontFamily: skin.labelFont,
+                fontSize: UI.smallFont,
+                letterSpacing: skin.labelSpacing,
+                color: skin.dim,
+              }}
+            >
+              SKIN
+            </span>
+            <select
+              value={skin.id}
+              onChange={(event) => setSkinId(event.target.value)}
+              aria-label="Skin de los controles"
+              style={{
+                appearance: "none",
+                padding: 0,
+                border: "none",
+                background: "transparent",
+                color: skin.text,
+                fontFamily: skin.labelFont,
+                fontSize: UI.smallFont,
+                letterSpacing: skin.labelSpacing,
+                cursor: "pointer",
+                outline: "none",
+              }}
+            >
+              {MEDIA_SKINS.map((entry) => (
+                <option
+                  key={entry.id}
+                  value={entry.id}
+                  style={{ background: "#141210", color: "#f4efe8" }}
+                >
+                  {entry.name}
+                </option>
+              ))}
+            </select>
+            <span
+              style={{
+                width: 0,
+                height: 0,
+                borderLeft: "3px solid transparent",
+                borderRight: "3px solid transparent",
+                borderTop: `4px solid ${skin.dim}`,
+              }}
+            />
+          </label>
+          {onHome && (
+            <button
+              type="button"
+              className="media-pill"
+              onClick={onHome}
+              title="Volver al Home"
+              aria-label="Volver al Home"
+              style={{
+                width: compact ? 28 : 32,
+                height: compact ? 28 : 32,
+                display: "grid",
+                placeItems: "center",
+                flexShrink: 0,
+                border: skin.topbar.border,
+                borderRadius: "50%",
+                background: skin.topbar.background,
+                color: skin.topbar.color,
+                cursor: "pointer",
+                backdropFilter: skin.panel.backdrop,
+              }}
+            >
+              <Icon
+                name="x"
+                size={compact ? 14 : 16}
+                strokeWidth={2}
+                color="currentColor"
+              />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Título del contenido. Click abre la lista de episodios. */}
+      <div
+        className="media-title"
+        style={{
+          position: "absolute",
+          top: "clamp(52px, 9vh, 88px)",
+          left: "clamp(16px, 3vw, 32px)",
+          right: "clamp(16px, 3vw, 32px)",
+          display: "flex",
+          opacity: controlsVisible ? 1 : 0,
+          transform: controlsVisible ? "translateY(0)" : "translateY(-8px)",
+          transition: "opacity 0.28s ease, transform 0.28s ease",
+          pointerEvents: controlsVisible ? "auto" : "none",
+          zIndex: 5,
         }}
       >
         <button
+          type="button"
           onClick={() => setShowList((s) => !s)}
+          title="Ver episodios"
+          aria-label="Ver episodios"
           style={{
-            pointerEvents: "auto",
-            padding: "8px 16px",
-            background: "rgba(0,0,0,0.6)",
-            border: "1px solid rgba(255,255,255,0.2)",
-            borderRadius: "var(--radius-md)",
-            color: "var(--text)",
+            display: "flex",
+            alignItems: "stretch",
+            gap: "clamp(8px, 1vw, 14px)",
+            minWidth: 0,
+            maxWidth: "min(640px, 62vw)",
+            padding: 0,
+            border: "none",
+            background: "transparent",
+            color: "inherit",
+            textAlign: "left",
             cursor: "pointer",
-            fontSize: 13,
-            backdropFilter: "blur(8px)",
+            textShadow: "0 2px 10px rgba(0,0,0,0.55)",
           }}
         >
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-            <Icon name="clapperboard" size={16} strokeWidth={2} color="currentColor" />
-            {currentContext ? `${currentContext} · ` : ""}
-            {current.name}
+          <span
+            style={{
+              width: 3,
+              flexShrink: 0,
+              borderRadius: 2,
+              background: skin.accent,
+            }}
+          />
+          <span style={{ minWidth: 0 }}>
+            <span
+              style={{
+                display: "block",
+                fontFamily: "var(--font-display)",
+                fontSize: "clamp(15px, 2.5vh, 26px)",
+                fontWeight: 600,
+                lineHeight: 1.2,
+                color: skin.text,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {mainTitle}
+            </span>
+            <span
+              style={{
+                display: "block",
+                marginTop: 4,
+                fontFamily: "var(--font-mono)",
+                fontSize: "clamp(10px, 1.4vh, 14px)",
+                color: skin.dim,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {subTitle}
+            </span>
           </span>
         </button>
-        <span style={{ fontSize: 13, opacity: 0.7 }}>{current.season}</span>
       </div>
 
       {/* Episode list overlay */}
@@ -767,14 +1451,14 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
         <div
           style={{
             position: "absolute",
-            top: 64,
-            left: 16,
-            bottom: 16,
-            width: 360,
-            background: "rgba(0,0,0,0.85)",
-            backdropFilter: "blur(12px)",
-            borderRadius: "var(--radius-md)",
-            border: "1px solid rgba(255,255,255,0.1)",
+            top: "clamp(120px, 20vh, 170px)",
+            left: "clamp(10px, 1.5vw, 16px)",
+            bottom: "clamp(150px, 26vh, 220px)",
+            width: UI.listWidth,
+            background: skin.list.background,
+            backdropFilter: skin.panel.backdrop,
+            borderRadius: skin.panel.radius,
+            border: skin.list.border,
             overflow: "hidden",
             display: "flex",
             flexDirection: "column",
@@ -783,15 +1467,19 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
         >
           <div
             style={{
-              padding: "14px 16px",
-              borderBottom: "1px solid rgba(255,255,255,0.1)",
-              fontSize: 14,
+              padding: "clamp(10px, 1.6vh, 14px) clamp(12px, 1.6vw, 16px)",
+              borderBottom: `1px solid ${skin.list.border}`,
+              color: skin.text,
+              fontSize: "clamp(11px, 1.4vh, 14px)",
               fontWeight: 600,
             }}
           >
             {isMovies ? "Películas" : isCollections ? "Colecciones" : "Episodios"} ({state.count})
           </div>
-          <div style={{ flex: 1, overflowY: "auto", padding: 8 }}>
+          <div
+            className="media-episode-list-scroll"
+            style={{ flex: 1, overflowY: "auto", padding: 8 }}
+          >
             {isMovies
               ? groups.flatMap((group) => group.episodes).map(episodeButton)
               : isCollections
@@ -800,12 +1488,11 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
                       <div
                         style={{
                           padding: "14px 8px 4px",
-                          fontSize: 12,
+                          fontSize: "clamp(10px, 1.2vh, 12px)",
                           fontWeight: 600,
                           textTransform: "uppercase",
                           letterSpacing: 1.6,
-                          color: "var(--accent)",
-                          opacity: 0.9,
+                          color: skin.accent,
                         }}
                       >
                         {collection.name}
@@ -823,204 +1510,311 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
         </div>
       )}
 
-      {/* Cátodo-style control panel */}
+      {/* Barra de reproducción estilo media player */}
       <div
+        className="media-controls"
         style={{
           position: "absolute",
-          bottom: "12%",
+          bottom: "clamp(16px, 5vh, 48px)",
           left: "50%",
           transform: `translateX(-50%) ${
             controlsVisible ? "translateY(0)" : "translateY(24px)"
           }`,
           opacity: controlsVisible ? 1 : 0,
-          transition: "opacity 0.4s ease, transform 0.4s ease",
+          transition: "opacity 0.34s ease, transform 0.34s ease",
           pointerEvents: controlsVisible ? "auto" : "none",
-          width: "min(560px, 80vw)",
-          background: "color-mix(in srgb, var(--bg) 45%, transparent)",
-          border: "1px solid rgba(255,255,255,0.1)",
-          borderRadius: "var(--radius-lg)",
-          padding: "16px 20px 14px",
-          backdropFilter: "blur(12px)",
-          boxShadow: "0 12px 40px rgba(0,0,0,0.6)",
+          width: "min(1080px, 86vw)",
+          boxSizing: "border-box",
+          background: skin.panel.background,
+          border: skin.panel.border,
+          borderRadius: skin.panel.radius,
+          padding: UI.panelPadding,
+          backdropFilter: skin.panel.backdrop,
+          boxShadow: skin.panel.shadow,
+          zIndex: 10,
         }}
       >
-        {/* Top row: ep label + time */}
+        {/* Tiempo + progreso */}
         <div
           style={{
-            display: "flex",
-            justifyContent: "space-between",
+            display: "grid",
+            gridTemplateColumns: "auto minmax(0, 1fr) auto",
             alignItems: "center",
-            marginBottom: 14,
-            fontSize: 15,
-            letterSpacing: 0.5,
-            color: "rgba(255,255,255,0.85)",
+            gap: "clamp(8px, 1vw, 14px)",
+            marginBottom: "clamp(8px, 1.4vh, 14px)",
           }}
         >
-          <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span
-              style={{
-                fontFamily: "var(--font-mono)",
-                fontSize: 12,
-                fontWeight: 700,
-                padding: "3px 8px",
-                borderRadius: "var(--radius-sm)",
-                background: "color-mix(in srgb, var(--accent) 20%, transparent)",
-                color: "var(--accent)",
-              }}
-            >
-              {isMovies ? "PLAY" : "EP"}
-            </span>
-            {current.name}
-          </span>
-          <span style={{ fontFamily: "var(--font-mono)", fontSize: 14, opacity: 0.7 }}>
-            {fmtTime(progress * duration)} / {fmtTime(duration)}
-          </span>
-        </div>
-
-        {/* Progress bar */}
-        <div
-          style={{
-            marginBottom: 16,
-            cursor: "pointer",
-          }}
-          onClick={(e) => {
-            const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
-            seekTo((e.clientX - rect.left) / rect.width);
-          }}
-        >
+          <span style={timeStyle}>{fmtTime(progress * duration)}</span>
           <div
             style={{
-              height: 7,
-              background: "rgba(255,255,255,0.1)",
-              borderRadius: 999,
-              overflow: "hidden",
+              position: "relative",
+              height: UI.progress,
+              cursor: "pointer",
+            }}
+            onClick={(event) => {
+              const rect = (event.currentTarget as HTMLDivElement).getBoundingClientRect();
+              seekTo((event.clientX - rect.left) / rect.width);
             }}
           >
             <div
               style={{
-                width: `${Math.min(100, progress * 100)}%`,
-                height: "100%",
-                background: "linear-gradient(90deg, var(--accent), var(--accent-soft))",
-                boxShadow: "0 0 12px color-mix(in srgb, var(--accent) 50%, transparent)",
-                transition: "width 0.1s linear",
-              }}
-            />
-          </div>
-        </div>
-
-        {/* Buttons row */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "center",
-            gap: 12,
-            alignItems: "center",
-          }}
-        >
-          <CtrlBtn onClick={() => nav("prev")} icon="skip-back" label="Episodio anterior" />
-          <CtrlBtn
-            onClick={togglePlay}
-            icon={isPlaying ? "pause" : "play"}
-            label={isPlaying ? "Pausa" : "Reproducir"}
-            primary
-          />
-          <CtrlBtn onClick={() => nav("next")} icon="skip-forward" label="Episodio siguiente" />
-          <div
-            style={{
-              marginLeft: 16,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: 4,
-            }}
-          >
-            <CtrlBtn onClick={cycleEffect} icon="settings" label="Cambiar efecto" small />
-            <span
-              style={{
-                fontFamily: "var(--font-mono)",
-                fontSize: 9,
-                letterSpacing: 1,
-                color: "var(--accent)",
-                opacity: 0.9,
+                position: "absolute",
+                inset: 0,
+                background: skin.progress.track,
+                borderRadius: 999,
+                overflow: "hidden",
               }}
             >
-              {effect.name}
-            </span>
+              <div
+                style={{
+                  width: `${Math.min(100, progress * 100)}%`,
+                  height: "100%",
+                  background: skin.progress.fill,
+                  borderRadius: 999,
+                  boxShadow:
+                    skin.id === "minimal"
+                      ? "none"
+                      : `0 0 12px color-mix(in srgb, ${skin.accent} 45%, transparent)`,
+                  transition: "width 0.1s linear",
+                }}
+              />
+            </div>
+            {[0.25, 0.5, 0.75].map((fraction) => (
+              <span
+                key={fraction}
+                style={{
+                  position: "absolute",
+                  left: `${fraction * 100}%`,
+                  top: -3,
+                  width: 1,
+                  height: "calc(100% + 6px)",
+                  background: skin.dim,
+                  opacity: 0.4,
+                  pointerEvents: "none",
+                }}
+              />
+            ))}
           </div>
+          <span style={timeStyle}>{fmtTime(duration)}</span>
         </div>
 
-        {(audioTracks.length > 1 || subtitleTracks.length > 0) && (
+        {/* Fila de controles */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1fr) auto minmax(0, 1fr)",
+            alignItems: "center",
+            gap: "clamp(8px, 1.4vw, 18px)",
+          }}
+        >
+          <div
+            className="media-volume"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "clamp(4px, 0.8vw, 8px)",
+              minWidth: 0,
+            }}
+          >
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={volumeDraft === 0 ? "Activar sonido" : "Silenciar"}
+              title={volumeDraft === 0 ? "Activar sonido" : "Silenciar"}
+              style={{
+                padding: "0 2px",
+                border: "none",
+                background: "transparent",
+                color: skin.dim,
+                fontFamily: skin.labelFont,
+                fontSize: UI.smallFont,
+                letterSpacing: skin.labelSpacing,
+                cursor: "pointer",
+              }}
+            >
+              {volumeDraft === 0 ? "MUTE" : "VOL"}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={volumeDraft}
+              aria-label="Volumen"
+              onChange={(event) => applyVolume(Number(event.target.value))}
+              onPointerDown={() => {
+                volumeDraggingRef.current = true;
+              }}
+              onPointerUp={(event) => {
+                volumeDraggingRef.current = false;
+                applyVolume(Number((event.currentTarget as HTMLInputElement).value));
+              }}
+              onKeyUp={(event) => {
+                volumeDraggingRef.current = false;
+                applyVolume(Number((event.currentTarget as HTMLInputElement).value));
+              }}
+              onBlur={(event) => {
+                volumeDraggingRef.current = false;
+                applyVolume(Number((event.currentTarget as HTMLInputElement).value));
+              }}
+              style={{ accentColor: skin.accent }}
+            />
+            <span
+              style={{
+                minWidth: 34,
+                textAlign: "right",
+                fontFamily: "var(--font-mono)",
+                fontSize: UI.smallFont,
+                fontVariantNumeric: "tabular-nums",
+                color: skin.dim,
+              }}
+            >
+              {volumeDraft}%
+            </span>
+          </div>
+
           <div
             style={{
               display: "flex",
+              alignItems: "center",
               justifyContent: "center",
-              gap: 8,
-              marginTop: 12,
-              flexWrap: "wrap",
+              gap: UI.panelGap,
             }}
           >
-            {audioTracks.length > 1 &&
-              trackButton(
-                `AUDIO · ${selectedAudio ? audioTrackLabel(selectedAudio) : "—"}`,
-                openMenu === "audio",
-                () => setOpenMenu((menu) => (menu === "audio" ? null : "audio")),
-              )}
-            {subtitleTracks.length > 0 &&
-              trackButton(
-                `SUBS · ${
-                  selectedSubtitle ? subtitleTrackLabel(selectedSubtitle) : "Apagados"
-                }`,
-                openMenu === "subs",
-                () => setOpenMenu((menu) => (menu === "subs" ? null : "subs")),
-              )}
+            <CtrlBtn
+              skin={skin}
+              compact={compact}
+              onClick={() => nav("prev")}
+              icon="skip-back"
+              label="Episodio anterior"
+            />
+            <CtrlBtn
+              skin={skin}
+              compact={compact}
+              onClick={togglePlay}
+              icon={isPlaying ? "pause" : "play"}
+              label={isPlaying ? "Pausa" : "Reproducir"}
+              primary
+            />
+            <CtrlBtn
+              skin={skin}
+              compact={compact}
+              onClick={() => nav("next")}
+              icon="skip-forward"
+              label="Episodio siguiente"
+            />
           </div>
-        )}
 
-        {openMenu && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "flex-end",
+              gap: "clamp(4px, 0.8vw, 8px)",
+              minWidth: 0,
+            }}
+          >
+            {utilityButton(
+              "CC",
+              !!selectedSubtitle || panel === "subs",
+              () => togglePanel("subs"),
+              selectedSubtitle ? "Subtítulos: activos" : "Subtítulos",
+            )}
+            {audioTracks.length > 1 &&
+              utilityButton(
+                "AUDIO",
+                panel === "audio",
+                () => togglePanel("audio"),
+                "Pista de audio",
+              )}
+            {utilityButton(
+              formatRate(playbackRate),
+              panel === "speed" || playbackRate !== 1,
+              () => togglePanel("speed"),
+              "Velocidad de reproducción",
+            )}
+            <CtrlBtn
+              skin={skin}
+              compact={compact}
+              onClick={cycleEffect}
+              icon="settings"
+              label={`Efecto: ${effect.name}`}
+              small
+            />
+            {!compact &&
+              utilityButton("FULL", false, toggleFullscreen, "Pantalla completa")}
+            {!compact &&
+              document.pictureInPictureEnabled &&
+              utilityButton("PiP", false, togglePip, "Picture in picture")}
+          </div>
+        </div>
+
+        {/* Panel lateral Audio / Subtítulos / Velocidad */}
+        {panel && (
           <div
             style={{
               position: "absolute",
-              left: "50%",
-              bottom: "calc(100% + 10px)",
-              transform: "translateX(-50%)",
-              width: "min(380px, 80vw)",
-              maxHeight: "50vh",
-              overflowY: "auto",
+              right: 0,
+              bottom: "calc(100% + 12px)",
+              width: UI.menuWidth,
+              maxHeight: "min(50vh, 420px)",
+              display: "flex",
+              flexDirection: "column",
               padding: 6,
-              background: "color-mix(in srgb, var(--bg) 92%, transparent)",
-              border: "1px solid rgba(255,255,255,0.12)",
-              borderRadius: "var(--radius-md)",
+              background: skin.menu.background,
+              border: skin.menu.border,
+              borderRadius: skin.panel.radius,
               boxShadow: "0 12px 40px rgba(0,0,0,0.65)",
-              backdropFilter: "blur(16px)",
+              backdropFilter: skin.panel.backdrop,
               zIndex: 20,
             }}
           >
             <div
               style={{
-                padding: "8px 10px 6px",
-                fontSize: 10,
-                letterSpacing: 1.6,
-                textTransform: "uppercase",
-                opacity: 0.45,
+                display: "flex",
+                flexShrink: 0,
+                borderBottom: `1px solid ${skin.menu.border}`,
+                marginBottom: 6,
               }}
             >
-              {openMenu === "audio" ? "Pista de audio" : "Subtítulos"}
+              {panelTab("audio", "Audio")}
+              {panelTab("subs", "Subtítulos")}
+              {panelTab("speed", "Velocidad")}
             </div>
-            {openMenu === "audio"
-              ? audioTracks.map((track) =>
-                  menuOption(
-                    `audio-${track.ordinal}`,
-                    audioTrackLabel(track, true),
-                    selectedAudio?.ordinal === track.ordinal,
-                    () => selectAudio(track.ordinal),
-                  ),
-                )
-              : [
-                  menuOption("subs-off", "Apagados", !selectedSubtitle, () =>
+            <div
+              className="media-episode-list-scroll"
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 2,
+                overflowY: "auto",
+              }}
+            >
+              {panel === "audio" &&
+                (audioTracks.length > 0 ? (
+                  audioTracks.map((track) =>
+                    panelOption(
+                      `audio-${track.ordinal}`,
+                      `${languageName(track.language)}${track.title ? ` (${track.title})` : ""}`,
+                      selectedAudio?.ordinal === track.ordinal,
+                      () => selectAudio(track.ordinal),
+                      [track.codec?.toUpperCase(), track.channels ? `${track.channels}ch` : ""]
+                        .filter(Boolean)
+                        .join(" · "),
+                    ),
+                  )
+                ) : (
+                  <div style={{ padding: "12px 10px", fontSize: 11, color: skin.dim }}>
+                    Sin pistas de audio
+                  </div>
+                ))}
+              {panel === "subs" &&
+                [
+                  panelOption("subs-off", "Apagados", !selectedSubtitle, () =>
                     selectSubtitle(null),
                   ),
                   ...subtitleTracks.map((track) =>
-                    menuOption(
+                    panelOption(
                       `subs-${track.ordinal}`,
                       subtitleTrackLabel(track),
                       selectedSubtitle?.ordinal === track.ordinal,
@@ -1028,6 +1822,16 @@ export default function MediaChannel({ channelId, volume }: { channelId: string;
                     ),
                   ),
                 ]}
+              {panel === "speed" &&
+                RATES.map((rate) =>
+                  panelOption(
+                    `speed-${rate}`,
+                    formatRate(rate),
+                    playbackRate === rate,
+                    () => chooseRate(rate),
+                  ),
+                )}
+            </div>
           </div>
         )}
       </div>
@@ -1048,42 +1852,58 @@ function CtrlBtn({
   onClick,
   primary,
   small,
+  skin,
+  compact,
 }: {
   icon: IconName;
   label: string;
   onClick: () => void;
   primary?: boolean;
   small?: boolean;
+  skin: MediaSkin;
+  compact: boolean;
 }) {
+  const size = primary ? UI.playSize : small ? UI.smallSize : UI.ctrlSize;
+  const iconSize = primary
+    ? compact
+      ? 24
+      : 30
+    : small
+      ? compact
+        ? 15
+        : 18
+      : compact
+        ? 18
+        : 22;
   return (
     <button
       type="button"
+      className="media-control"
       aria-label={label}
       title={label}
       onClick={onClick}
       style={{
-        width: primary ? 72 : small ? 44 : 58,
-        height: primary ? 72 : small ? 44 : 58,
-        borderRadius: "50%",
-        background: primary ? "var(--accent)" : "rgba(255,255,255,0.08)",
-        color: primary ? "var(--bg)" : "var(--text)",
-        border: "none",
+        width: size,
+        height: size,
+        boxSizing: "border-box",
+        borderRadius: skin.primary.radius,
+        background: primary ? skin.primary.background : skin.secondary.background,
+        color: primary ? skin.primary.color : skin.secondary.color,
+        border: primary ? "none" : skin.secondary.border,
         cursor: "pointer",
         display: "grid",
         placeItems: "center",
         transition: "transform 0.15s ease, background 0.15s ease",
-        boxShadow: primary ? "0 6px 20px color-mix(in srgb, var(--accent) 40%, transparent)" : "none",
+        boxShadow: primary ? skin.primary.shadow : "none",
       }}
-      onMouseEnter={(e) =>
-        (e.currentTarget.style.transform = "scale(1.06)")
-      }
+      onMouseEnter={(e) => (e.currentTarget.style.transform = "scale(1.05)")}
       onMouseLeave={(e) => (e.currentTarget.style.transform = "scale(1)")}
     >
       <Icon
         name={icon}
-        size={primary ? 30 : small ? 18 : 22}
+        size={iconSize}
         strokeWidth={2}
-        color={primary ? "var(--bg)" : "var(--text)"}
+        color={primary ? skin.primary.color : skin.secondary.color}
       />
     </button>
   );

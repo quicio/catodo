@@ -416,6 +416,78 @@ video::cue {
   text-shadow: 0 1px 2px #000;
 }
 
+/* === Controles de emisión === */
+.media-pill {
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.media-pill:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.media-pill:active {
+  transform: translateY(0);
+}
+
+.media-pill:focus-visible,
+.media-control:focus-visible,
+.media-topbar button:focus-visible,
+.media-topbar select:focus-visible,
+.media-title button:focus-visible,
+.media-menu-option:focus-visible {
+  outline: 2px solid var(--media-accent, var(--accent));
+  outline-offset: 3px;
+}
+
+.media-volume input[type="range"] {
+  width: clamp(70px, 12vw, 150px);
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--media-accent, var(--accent));
+}
+
+.media-volume input[type="range"]:focus-visible {
+  outline: 2px solid var(--media-accent, var(--accent));
+  outline-offset: 4px;
+  border-radius: 999px;
+}
+
+.media-episode {
+  background: var(--episode-bg, transparent);
+  transition: background 0.15s ease;
+}
+
+.media-episode:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.media-episode.active:hover {
+  background: var(--episode-bg, transparent);
+}
+
+.media-menu-option {
+  transition: background 0.15s ease;
+}
+
+.media-menu-option:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.media-episode-list-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.media-episode-list-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text) 22%, transparent);
+  border-radius: 999px;
+}
+
+.media-episode-list-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 /* === Anime video effects === */
 .fx-scanlines {
   position: absolute;

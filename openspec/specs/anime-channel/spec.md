@@ -231,3 +231,47 @@ The frontend SHALL render the content list according to the library `kind`: a fl
 - **WHEN** a series has both `Season 1/` and loose episode files
 - **THEN** the loose episodes appear under the series without a season header and the season episodes under their season header.
 
+### Requirement: Controles de reproducción
+
+The media overlay SHALL hide the brand bar, title block and playback controls together after the inactivity timeout. The layout SHALL follow the media-player composition: a top-left content title block with an accent rule, a top-right skin selector and Home button, a wide bottom bar with time/progress/ticks, a left volume control, centre transport, and right-side utility buttons. The Audio/Subtitles/Speed panel SHALL open as a floating right-side panel with tabs. Speed SHALL offer 0.5×–2×. The overlay SHALL scale down with the viewport and SHALL offer at least five persistent control skins: `Obsidian`, `Cristal`, `Minimal`, `Cine` and `Neón`, with `Obsidian` as the default. `FULL` and PiP utilities MAY be hidden at compact sizes.
+
+#### Scenario: Top bar and title go away
+
+- **WHEN** the user stops moving the pointer for the controls timeout
+- **THEN** the brand bar, title block, panel and bottom bar fade out and stop receiving pointer events.
+
+#### Scenario: Small viewport
+
+- **WHEN** the window is 854×480 or smaller
+- **THEN** the bottom bar uses compact sizing, hides overflow utilities, keeps the play button at least 48 px and stays inside the safe area.
+
+#### Scenario: Volume
+
+- **WHEN** the user moves the volume slider
+- **THEN** the current video volume changes immediately, the percentage updates, and the global volume is persisted through the API (debounced).
+
+#### Scenario: Skin selection
+
+- **WHEN** the user chooses a skin in the `SKIN` selector
+- **THEN** the overlay updates immediately and the choice is remembered across reloads.
+
+#### Scenario: Audio and subtitle panel
+
+- **WHEN** the user clicks `AUDIO`, `CC` or the speed button
+- **THEN** the floating panel opens on the corresponding tab with the available tracks or speeds and the current choice checked.
+
+#### Scenario: Playback speed
+
+- **WHEN** the user selects `1.5×`
+- **THEN** the video playback rate changes to 1.5 and the speed button reflects it.
+
+#### Scenario: Mute
+
+- **WHEN** the user clicks `VOL`
+- **THEN** the volume goes to 0 and the button switches to `MUTE`; clicking again restores the previous level.
+
+#### Scenario: Leave the player
+
+- **WHEN** the user clicks the `X` button
+- **THEN** the app returns to Home and playback progress is saved.
+
