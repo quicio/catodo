@@ -484,6 +484,7 @@ export default function MediaChannel({
   const [srcTs, setSrcTs] = useState(Date.now());
   const [effectIndex, setEffectIndex] = useState(0);
   const [panel, setPanel] = useState<PanelTab | null>(null);
+  const [skinMenuOpen, setSkinMenuOpen] = useState(false);
   const [playbackRate, setPlaybackRate] = useState(() => {
     try {
       const stored = Number(window.localStorage.getItem(MEDIA_RATE_KEY));
@@ -507,6 +508,7 @@ export default function MediaChannel({
   const [volumeDraft, setVolumeDraft] = useState(volume);
   const [compact, setCompact] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const skinMenuRef = useRef<HTMLDivElement>(null);
   const resumeAtRef = useRef<number | null>(null);
   const lastSavedRef = useRef(0);
   const loadedRelRef = useRef<string | null>(null);
@@ -608,6 +610,7 @@ export default function MediaChannel({
       timer = window.setTimeout(() => {
         setControlsVisible(false);
         setPanel(null);
+        setSkinMenuOpen(false);
       }, 4000);
     };
     wake();
@@ -618,6 +621,18 @@ export default function MediaChannel({
       events.forEach((e) => window.removeEventListener(e, wake));
     };
   }, []);
+
+  // Cierra el selector de skin al clickear afuera.
+  useEffect(() => {
+    if (!skinMenuOpen) return;
+    const onDown = (event: MouseEvent) => {
+      if (!skinMenuRef.current?.contains(event.target as Node)) {
+        setSkinMenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [skinMenuOpen]);
 
   // Apply global volume to the video element, including when `key` recreates
   // the <video> after an episode or audio-track change.
@@ -796,6 +811,7 @@ export default function MediaChannel({
 
   const togglePanel = (tab: PanelTab) => {
     setPanel((current) => (current === tab ? null : tab));
+    setSkinMenuOpen(false);
     setControlsVisible(true);
   };
 
@@ -1017,7 +1033,10 @@ export default function MediaChannel({
     <button
       key={id}
       type="button"
-      onClick={() => setPanel(id)}
+      onClick={() => {
+        setPanel(id);
+        setSkinMenuOpen(false);
+      }}
       style={{
         flex: 1,
         padding: "8px 0",
@@ -1101,6 +1120,7 @@ export default function MediaChannel({
           onClick={() => {
             setControlsVisible(true);
             setPanel(null);
+            setSkinMenuOpen(false);
           }}
           onPlay={() => {
             setIsPlaying(true);
@@ -1275,67 +1295,134 @@ export default function MediaChannel({
           </span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-          <label
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "clamp(3px, 0.6vh, 5px) clamp(6px, 0.9vw, 10px)",
-              background: skin.topbar.background,
-              border: skin.topbar.border,
-              borderRadius: skin.pill.radius,
-              color: skin.topbar.color,
-              backdropFilter: skin.panel.backdrop,
-              textShadow: "0 1px 3px rgba(0,0,0,0.55)",
-            }}
-          >
-            <span
-              style={{
-                fontFamily: skin.labelFont,
-                fontSize: UI.smallFont,
-                letterSpacing: skin.labelSpacing,
-                color: skin.dim,
+          <div ref={skinMenuRef} style={{ position: "relative", flexShrink: 0 }}>
+            <button
+              type="button"
+              className="media-pill"
+              onClick={() => {
+                setSkinMenuOpen((open) => !open);
+                setControlsVisible(true);
               }}
-            >
-              SKIN
-            </span>
-            <select
-              value={skin.id}
-              onChange={(event) => setSkinId(event.target.value)}
-              aria-label="Skin de los controles"
+              aria-haspopup="listbox"
+              aria-expanded={skinMenuOpen}
+              aria-label={`Skin de los controles: ${skin.name}`}
               style={{
-                appearance: "none",
-                padding: 0,
-                border: "none",
-                background: "transparent",
-                color: skin.text,
-                fontFamily: skin.labelFont,
-                fontSize: UI.smallFont,
-                letterSpacing: skin.labelSpacing,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                padding: `${compact ? "6px" : "7px"} ${compact ? "10px" : "12px"}`,
+                background: skin.topbar.background,
+                border: skin.topbar.border,
+                borderRadius: skin.pill.radius,
+                color: skin.topbar.color,
+                backdropFilter: skin.panel.backdrop,
+                textShadow: "0 1px 3px rgba(0,0,0,0.55)",
                 cursor: "pointer",
-                outline: "none",
+                font: "inherit",
               }}
             >
-              {MEDIA_SKINS.map((entry) => (
-                <option
-                  key={entry.id}
-                  value={entry.id}
-                  style={{ background: "#141210", color: "#f4efe8" }}
-                >
-                  {entry.name}
-                </option>
-              ))}
-            </select>
-            <span
-              style={{
-                width: 0,
-                height: 0,
-                borderLeft: "3px solid transparent",
-                borderRight: "3px solid transparent",
-                borderTop: `4px solid ${skin.dim}`,
-              }}
-            />
-          </label>
+              <span
+                style={{
+                  fontFamily: skin.labelFont,
+                  fontSize: UI.smallFont,
+                  letterSpacing: skin.labelSpacing,
+                  color: skin.dim,
+                }}
+              >
+                SKIN
+              </span>
+              <span
+                style={{
+                  fontFamily: skin.labelFont,
+                  fontSize: UI.smallFont,
+                  letterSpacing: skin.labelSpacing,
+                  color: skin.text,
+                }}
+              >
+                {skin.name}
+              </span>
+              <span
+                style={{
+                  width: 0,
+                  height: 0,
+                  marginLeft: 1,
+                  borderLeft: "4px solid transparent",
+                  borderRight: "4px solid transparent",
+                  borderTop: `5px solid ${skin.dim}`,
+                  transform: skinMenuOpen ? "rotate(180deg)" : "none",
+                  transition: "transform 0.18s ease",
+                }}
+              />
+            </button>
+            {skinMenuOpen && (
+              <div
+                role="listbox"
+                aria-label="Skin de los controles"
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setSkinMenuOpen(false);
+                }}
+                style={{
+                  position: "absolute",
+                  top: "calc(100% + 8px)",
+                  right: 0,
+                  zIndex: 30,
+                  minWidth: 168,
+                  padding: 8,
+                  display: "grid",
+                  gap: 4,
+                  background: skin.menu.background,
+                  border: skin.menu.border,
+                  borderRadius: "12px",
+                  boxShadow: skin.panel.shadow,
+                  backdropFilter: skin.panel.backdrop,
+                }}
+              >
+                {MEDIA_SKINS.map((entry) => {
+                  const active = entry.id === skin.id;
+                  return (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      className="media-skin-option"
+                      onClick={() => {
+                        setSkinId(entry.id);
+                        setSkinMenuOpen(false);
+                        setControlsVisible(true);
+                      }}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 12,
+                        padding: "10px 14px",
+                        border: "none",
+                        borderRadius: 8,
+                        background: active ? skin.menu.active : undefined,
+                        color: active ? skin.accent : skin.text,
+                        fontFamily: skin.labelFont,
+                        fontSize: UI.smallFont,
+                        letterSpacing: skin.labelSpacing,
+                        textAlign: "left",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <span>{entry.name}</span>
+                      {active && (
+                        <Icon
+                          name="check"
+                          size={13}
+                          strokeWidth={2.4}
+                          color="currentColor"
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
           {onHome && (
             <button
               type="button"

@@ -433,11 +433,23 @@ video::cue {
 .media-pill:focus-visible,
 .media-control:focus-visible,
 .media-topbar button:focus-visible,
-.media-topbar select:focus-visible,
 .media-title button:focus-visible,
-.media-menu-option:focus-visible {
+.media-menu-option:focus-visible,
+.media-skin-option:focus-visible {
   outline: 2px solid var(--media-accent, var(--accent));
   outline-offset: 3px;
+}
+
+.media-skin-option {
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.media-skin-option[aria-selected="false"] {
+  background: transparent;
+}
+
+.media-skin-option[aria-selected="false"]:hover {
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .media-volume input[type="range"] {
