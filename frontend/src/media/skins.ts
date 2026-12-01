@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 // Shared media player tokens. This is the single source for Media and Flux.
 
 export interface MediaSkin {
@@ -316,3 +318,45 @@ export const UI = {
   menuWidth: "clamp(280px, 30vw, 380px)",
 } as const;
 
+
+export const MEDIA_SKIN_KEY = "catodo:media-skin:v2";
+
+export function readMediaSkinId(): string {
+  try {
+    const stored = window.localStorage.getItem(MEDIA_SKIN_KEY);
+    if (stored && MEDIA_SKINS.some((skin) => skin.id === stored)) return stored;
+  } catch {}
+  return MEDIA_SKINS[0].id;
+}
+
+export function mediaSkinById(id: string): MediaSkin {
+  return MEDIA_SKINS.find((skin) => skin.id === id) ?? MEDIA_SKINS[0];
+}
+
+export function setMediaSkin(id: string) {
+  const skin = mediaSkinById(id);
+  try {
+    window.localStorage.setItem(MEDIA_SKIN_KEY, skin.id);
+  } catch {}
+  window.dispatchEvent(new CustomEvent("catodo:media-skin-changed", { detail: { id: skin.id } }));
+}
+
+export function useMediaSkin(): { skin: MediaSkin; skinId: string; setSkin: (id: string) => void } {
+  const [skinId, setSkinId] = useState(readMediaSkinId);
+  useEffect(() => {
+    const onChange = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+      if (id) setSkinId(id);
+    };
+    window.addEventListener("catodo:media-skin-changed", onChange);
+    return () => window.removeEventListener("catodo:media-skin-changed", onChange);
+  }, []);
+  return {
+    skin: mediaSkinById(skinId),
+    skinId,
+    setSkin: (id: string) => {
+      setMediaSkin(id);
+      setSkinId(id);
+    },
+  };
+}

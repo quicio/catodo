@@ -8,6 +8,7 @@ pub mod addons;
 pub mod api;
 pub mod sources;
 pub mod torrent;
+pub mod tracks;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -68,6 +69,7 @@ struct FluxSession {
     streams: Vec<FluxStream>,
     subtitles: Vec<FluxSubtitle>,
     selected_subtitle: Option<usize>,
+    selected_audio: Option<usize>,
     playback: Option<PlaybackState>,
     progress_key: Option<String>,
     last_stream: Option<usize>,
@@ -320,6 +322,8 @@ impl FluxChannel {
             let mut session = self.session.lock().await;
             session.last_stream = Some(index);
             session.last_magnet = None;
+            session.selected_audio = None;
+            session.selected_subtitle = None;
             session
                 .streams
                 .get(index)
@@ -423,10 +427,31 @@ impl FluxChannel {
         session.progress_key = Some(key);
         session.last_magnet = Some(magnet.to_string());
         session.last_stream = None;
+        session.selected_audio = None;
+        session.selected_subtitle = None;
         session.stage = "playing".to_string();
         session.error = None;
         drop(session);
         self.start_stats_loop().await;
+        Ok(())
+    }
+
+    async fn select_audio(&self, args: &Map<String, Value>) -> anyhow::Result<()> {
+        let index = args
+            .get("index")
+            .and_then(Value::as_u64)
+            .map(|index| index as usize);
+        let token = {
+            let mut session = self.session.lock().await;
+            session.selected_audio = index;
+            session
+                .playback
+                .as_ref()
+                .map(|playback| playback.handle.clone())
+        };
+        if let Some(token) = token {
+            self.service.set_stream_audio(&token, index).await;
+        }
         Ok(())
     }
 
@@ -557,6 +582,7 @@ impl Channel for FluxChannel {
             "streams": session.streams,
             "subtitles": session.subtitles,
             "selected_subtitle": session.selected_subtitle,
+            "selected_audio": session.selected_audio,
             "resume_seconds": resume_seconds,
             "playback": session.playback,
             "loading": session.loading,
@@ -587,6 +613,7 @@ impl Channel for FluxChannel {
             "play_magnet" => self.play_magnet(&args).await,
             "retry" => self.retry().await,
             "progress" => self.progress(&args).await,
+            "select_audio" => self.select_audio(&args).await,
             "select_subtitle" => {
                 let mut session = self.session.lock().await;
                 session.selected_subtitle = args

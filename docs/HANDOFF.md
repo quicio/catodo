@@ -79,7 +79,9 @@ En esta máquina (macOS arm64) se desarrolla el target Linux (`systemd/`,
   El motor `librqbit` (ADR-0014) es lazy, mantiene un solo torrent activo, usa
   `<data>/flux-cache/torrents`, publica métricas por `flux_torrent_stats` y
   borra parciales al detener. El progreso/reanudación vive en
-  `flux_progress.json` (cap 200). Los límites
+  `flux_progress.json` (cap 200). `ffprobe` expone pistas de audio/subtítulos
+  del stream; el player permite cambiarlas y extrae subtítulos embebidos como
+  WebVTT. Flux comparte las skins de Media (`catodo:media-skin:v2`). Los límites
   `flux_cache_dir`/`flux_cache_max_gb`/`flux_max_peers`/`flux_seed_enabled` son
   local-only. `.torrent` upload, LRU de caché, paridad completa de eventos y
   extracción del chrome de Media quedan para la próxima etapa.

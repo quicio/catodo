@@ -270,6 +270,29 @@ export interface FluxTorrentState {
   };
 }
 
+export interface FluxAudioTrack {
+  index: number;
+  codec?: string;
+  language?: string;
+  title?: string;
+  channels?: number;
+  default: boolean;
+}
+
+export interface FluxSubtitleTrack {
+  index: number;
+  codec?: string;
+  language?: string;
+  title?: string;
+  forced: boolean;
+  default: boolean;
+}
+
+export interface FluxTracks {
+  audio: FluxAudioTrack[];
+  subtitles: FluxSubtitleTrack[];
+}
+
 export interface FluxState {
   id: string;
   name: string;
@@ -288,6 +311,7 @@ export interface FluxState {
   streams: FluxStream[];
   subtitles: FluxSubtitle[];
   selected_subtitle: number | null;
+  selected_audio: number | null;
   resume_seconds: number;
   playback: FluxPlayback | null;
   loading: string | null;
@@ -407,6 +431,10 @@ export const api = {
     ),
   fluxSources: () => request<FluxSourcesResponse>("/api/flux/sources"),
   fluxState: () => request<FluxState>("/api/channels/flux/state"),
+  fluxTracks: (handle: string) =>
+    request<FluxTracks>(
+      `/api/channels/flux/tracks?handle=${encodeURIComponent(handle)}`
+    ),
   addFluxSource: (url: string) =>
     request<FluxSourcesResponse & { ok: boolean; source: FluxSource }>(
       "/api/flux/sources",

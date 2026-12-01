@@ -94,6 +94,32 @@ instalan paquetes y las respuestas tienen timeout y límite de tamaño.
 Cada comando publica `flux_playback_changed` con el `stage`, `playback` y
 `error` actuales.
 
+## Pistas de audio y subtítulos
+
+`GET /api/channels/flux/tracks?handle=...` devuelve las pistas del stream
+seleccionado usando `ffprobe`:
+
+- `audio`: índice absoluto de stream, codec, idioma, título, canales y default.
+- `subtitles`: sólo subtítulos de texto (SRT/ASS/WebVTT/mov_text), con idioma,
+  título, forced y default.
+
+Para torrents, el backend probea el endpoint raw interno; el frontend no ve la
+URL.
+
+El player muestra selectores de **Audio** y **Subtítulos** cuando hay pistas.
+Al cambiar de audio, el stream se rearma con el mapa `-map 0:<index>` y se
+conserva la posición. Los subtítulos embebidos se extraen con
+`GET /api/channels/flux/embedded-subtitle?handle=...&index=...` y se sirven como
+WebVTT; los subtítulos de addons siguen usando el endpoint de subtítulos de Flux.
+
+## Skins
+
+Flux lee la misma skin persistida que el reproductor de Media
+(`catodo:media-skin:v2`) y la aplica a su UI y al player. El selector de skin
+está en el header de Flux y también actualiza la preferencia global. Si se
+cambia desde Media, Flux se actualiza por el evento
+`catodo:media-skin-changed`.
+
 ## Handles y stream
 
 El estado entrega un **handle opaco** en `playback.handle`. El frontend nunca

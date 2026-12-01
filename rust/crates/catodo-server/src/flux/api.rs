@@ -171,15 +171,19 @@ pub async fn stream(
         .max(0.0);
     match handle.kind.as_str() {
         "direct" => {
-            if is_native_url(&handle.url) {
+            if is_native_url(&handle.url) && start == 0.0 && handle.audio_track.is_none() {
                 direct_stream(&state, handle, &headers).await
             } else {
-                remux_stream(handle.url, handle.headers, start).await
+                remux_stream(handle.url, handle.headers, start, handle.audio_track).await
             }
         }
-        "hls" => remux_stream(handle.url, handle.headers, start).await,
+        "hls" => remux_stream(handle.url, handle.headers, start, handle.audio_track).await,
         "torrent" => {
-            if raw || is_native_name(handle.file_name.as_deref()) {
+            if raw
+                || (start == 0.0
+                    && handle.audio_track.is_none()
+                    && is_native_name(handle.file_name.as_deref()))
+            {
                 torrent_raw_stream(&state, handle, &headers, if raw { start } else { 0.0 }).await
             } else {
                 let Some(host) = headers
@@ -191,7 +195,7 @@ pub async fn stream(
                 let raw_url = format!(
                     "http://{host}/api/channels/flux/stream?handle={token}&raw=1&start={start:.3}"
                 );
-                remux_stream(raw_url, Vec::new(), 0.0).await
+                remux_stream(raw_url, Vec::new(), 0.0, handle.audio_track).await
             }
         }
         kind => error_response(
@@ -270,7 +274,12 @@ async fn direct_stream(
         })
 }
 
-async fn remux_stream(url: String, headers: Vec<(String, String)>, start: f64) -> Response {
+async fn remux_stream(
+    url: String,
+    headers: Vec<(String, String)>,
+    start: f64,
+    audio: Option<usize>,
+) -> Response {
     let header_block = if headers.is_empty() {
         None
     } else {
@@ -285,7 +294,7 @@ async fn remux_stream(url: String, headers: Vec<(String, String)>, start: f64) -
     let codecs = crate::iptv::probe_source(&ffprobe, &url, &header_block, Duration::from_secs(6))
         .await
         .unwrap_or_default();
-    let args = crate::iptv::ffmpeg_args_with_start(&url, &header_block, &codecs, start);
+    let args = crate::iptv::ffmpeg_args_with_tracks(&url, &header_block, &codecs, start, audio);
     let ffmpeg = crate::iptv::resolve_binary("ffmpeg");
     let mut child = match Command::new(ffmpeg)
         .args(&args)
@@ -441,6 +450,133 @@ fn parse_range(
 
 fn error_response(status: StatusCode, detail: impl Into<String>) -> Response {
     (status, Json(json!({ "detail": detail.into() }))).into_response()
+}
+
+pub async fn tracks(
+    State(state): State<ServerState>,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(token) = query.get("handle") else {
+        return error_response(StatusCode::NOT_FOUND, "handle requerido");
+    };
+    let Some(handle) = state.flux.resolve_stream_handle(token).await else {
+        return error_response(StatusCode::NOT_FOUND, "handle inválido o expirado");
+    };
+    let source = match handle.kind.as_str() {
+        "direct" | "hls" => handle.url.clone(),
+        "torrent" => {
+            let Some(host) = headers
+                .get(header::HOST)
+                .and_then(|value| value.to_str().ok())
+            else {
+                return error_response(StatusCode::INTERNAL_SERVER_ERROR, "falta Host");
+            };
+            format!("http://{host}/api/channels/flux/stream?handle={token}&raw=1")
+        }
+        _ => return error_response(StatusCode::NOT_FOUND, "fuente sin pistas"),
+    };
+    match super::tracks::probe_tracks(&source, &handle.headers).await {
+        Ok(tracks) => (
+            StatusCode::OK,
+            Json(serde_json::to_value(tracks).unwrap_or(Value::Null)),
+        )
+            .into_response(),
+        Err(error) => error_response(
+            StatusCode::BAD_GATEWAY,
+            format!("no se pudieron leer las pistas: {error}"),
+        ),
+    }
+}
+
+pub async fn embedded_subtitle(
+    State(state): State<ServerState>,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(token) = query.get("handle") else {
+        return error_response(StatusCode::NOT_FOUND, "handle requerido");
+    };
+    let Some(index) = query
+        .get("index")
+        .and_then(|value| value.parse::<u64>().ok())
+    else {
+        return error_response(StatusCode::BAD_REQUEST, "index requerido");
+    };
+    let Some(handle) = state.flux.resolve_stream_handle(token).await else {
+        return error_response(StatusCode::NOT_FOUND, "handle inválido o expirado");
+    };
+    let source = match handle.kind.as_str() {
+        "direct" | "hls" => handle.url.clone(),
+        "torrent" => {
+            let Some(host) = headers
+                .get(header::HOST)
+                .and_then(|value| value.to_str().ok())
+            else {
+                return error_response(StatusCode::INTERNAL_SERVER_ERROR, "falta Host");
+            };
+            format!("http://{host}/api/channels/flux/stream?handle={token}&raw=1")
+        }
+        _ => return error_response(StatusCode::NOT_FOUND, "fuente sin subtítulos"),
+    };
+    let ffmpeg = crate::iptv::resolve_binary("ffmpeg");
+    let mut command = Command::new(ffmpeg);
+    command.args(["-v", "error"]);
+    if !handle.headers.is_empty() {
+        let block = handle
+            .headers
+            .iter()
+            .map(|(name, value)| format!("{name}: {value}\r\n"))
+            .collect::<String>();
+        command.arg("-headers").arg(block);
+    }
+    command
+        .args([
+            "-i",
+            &source,
+            "-map",
+            &format!("0:{index}"),
+            "-f",
+            "webvtt",
+            "-",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    let output = match tokio::time::timeout(Duration::from_secs(20), command.output()).await {
+        Ok(Ok(output)) => output,
+        Ok(Err(error)) => {
+            return error_response(
+                StatusCode::BAD_GATEWAY,
+                format!("no se pudo extraer el subtítulo: {error}"),
+            );
+        }
+        Err(_) => {
+            return error_response(StatusCode::GATEWAY_TIMEOUT, "timeout extrayendo subtítulo");
+        }
+    };
+    if !output.status.success() {
+        let detail = String::from_utf8_lossy(&output.stderr);
+        return error_response(
+            StatusCode::BAD_GATEWAY,
+            format!(
+                "ffmpeg no pudo extraer el subtítulo: {}",
+                detail.lines().last().unwrap_or("sin detalle")
+            ),
+        );
+    }
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "text/vtt; charset=utf-8")
+        .header(header::CACHE_CONTROL, "no-store")
+        .body(Body::from(output.stdout))
+        .unwrap_or_else(|error| {
+            error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("respuesta inválida: {error}"),
+            )
+        })
 }
 
 #[cfg(test)]

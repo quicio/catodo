@@ -302,6 +302,30 @@ pub(crate) fn ffmpeg_args_with_start(
     args
 }
 
+pub(crate) fn ffmpeg_args_with_tracks(
+    url: &str,
+    headers: &Option<String>,
+    codecs: &SourceCodecs,
+    start: f64,
+    audio: Option<usize>,
+) -> Vec<String> {
+    let mut args = ffmpeg_args_with_start(url, headers, codecs, start);
+    if let Some(audio) = audio {
+        if let Some(index) = args.iter().position(|arg| arg == "-i") {
+            args.splice(
+                index + 2..index + 2,
+                [
+                    "-map".to_string(),
+                    "0:v:0".to_string(),
+                    "-map".to_string(),
+                    format!("0:{audio}"),
+                ],
+            );
+        }
+    }
+    args
+}
+
 pub(crate) fn ffmpeg_args(
     url: &str,
     headers: &Option<String>,
@@ -1114,5 +1138,23 @@ https://stream/tres.ts
         assert!(args.contains(&"libx264".to_string()));
         assert!(args.contains(&"aac".to_string()));
         assert!(args.contains(&"Referer: x\r\n".to_string()));
+    }
+}
+
+#[cfg(test)]
+mod track_args_tests {
+    use super::*;
+
+    #[test]
+    fn maps_the_selected_audio_track() {
+        let args = ffmpeg_args_with_tracks(
+            "https://example.com/a.mkv",
+            &None,
+            &SourceCodecs::default(),
+            0.0,
+            Some(2),
+        );
+        assert!(args.windows(2).any(|pair| pair == ["-map", "0:v:0"]));
+        assert!(args.windows(2).any(|pair| pair == ["-map", "0:2"]));
     }
 }

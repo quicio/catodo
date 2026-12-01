@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   api,
   type FluxCatalogItem,
@@ -6,9 +6,11 @@ import {
   type FluxMeta,
   type FluxState,
   type FluxStream,
+  type FluxTracks,
+  type FluxAudioTrack,
 } from "../api/client";
 import { Icon } from "../icons";
-import { MEDIA_SKINS, UI } from "../media/skins";
+import { MEDIA_SKINS, UI, useMediaSkin } from "../media/skins";
 
 function openFuentes() {
   window.dispatchEvent(new Event("catodo:open-settings"));
@@ -37,29 +39,83 @@ function kindLabel(kind: FluxStream["kind"]): string {
   return "N/D";
 }
 
+function audioLabel(track: FluxAudioTrack): string {
+  const parts = [track.language ? track.language.toUpperCase() : "PISTA"];
+  if (track.title) parts.push(track.title);
+  if (track.channels) parts.push(`${track.channels} canales`);
+  if (track.codec) parts.push(track.codec.toUpperCase());
+  return parts.join(" · ");
+}
+
 function Player({
   state,
   onStop,
   onRetry,
-  onSubtitle,
+  onAudio,
 }: {
   state: FluxState;
   onStop: () => void;
   onRetry: () => void;
-  onSubtitle: (index: number) => void;
+  onAudio: (index: number | null) => void;
 }) {
   const [failed, setFailed] = useState(false);
+  const [tracks, setTracks] = useState<FluxTracks | null>(null);
+  const [subtitleSelection, setSubtitleSelection] = useState("off");
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const playback = state.playback;
+  const { skin } = useMediaSkin();
   if (!playback) return null;
-  const selected = state.selected_subtitle ?? -1;
   const torrent = state.torrent;
   const speed = torrent?.stats.live?.download_speed?.mbps ?? 0;
   const peers = torrent?.stats.live?.snapshot?.peer_stats?.live ?? 0;
   const remux = Boolean(playback.remux);
-  const skin = MEDIA_SKINS[0];
   const [startAt, setStartAt] = useState(remux ? state.resume_seconds : 0);
   const mountedAt = useRef(Date.now());
   const lastSaved = useRef(0);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .fluxTracks(playback.handle)
+      .then((result) => {
+        if (alive) setTracks(result);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [playback.handle]);
+
+  const subtitleOptions = [
+    ...state.subtitles.map((subtitle, index) => ({
+      key: `addon-${index}`,
+      src: `/api/channels/flux/subtitles?track=${index}`,
+      label: `${subtitle.label} · ${subtitle.addon_name}`,
+      lang: subtitle.lang,
+    })),
+    ...(tracks?.subtitles ?? []).map((subtitle) => ({
+      key: `embedded-${subtitle.index}`,
+      src: `/api/channels/flux/embedded-subtitle?handle=${encodeURIComponent(
+        playback.handle
+      )}&index=${subtitle.index}`,
+      label: [subtitle.language?.toUpperCase(), subtitle.title]
+        .filter(Boolean)
+        .join(" · ") || "Subtítulo",
+      lang: subtitle.language || "und",
+    })),
+  ];
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const selected = subtitleSelection.startsWith("track-")
+      ? Number(subtitleSelection.slice("track-".length))
+      : -1;
+    for (let index = 0; index < video.textTracks.length; index += 1) {
+      video.textTracks[index].mode = index === selected ? "showing" : "disabled";
+    }
+  }, [subtitleSelection, subtitleOptions.length, playback.handle, startAt, state.selected_audio]);
+
   const saveProgress = (video: HTMLVideoElement, force = false) => {
     if (!Number.isFinite(video.duration) || video.duration <= 0) {
       return Promise.resolve();
@@ -75,6 +131,14 @@ function Player({
       })
       .catch(() => {});
   };
+
+  const changeAudio = (value: string) => {
+    const video = videoRef.current;
+    const absolute = startAt + (video?.currentTime ?? 0);
+    setStartAt(absolute);
+    onAudio(value === "" ? null : Number(value));
+  };
+
   return (
     <div className="flux-player">
       <div className="flux-player-top">
@@ -90,7 +154,8 @@ function Player({
         </span>
       </div>
       <video
-        key={`${playback.handle}-${startAt}`}
+        ref={videoRef}
+        key={`${playback.handle}-${startAt}-${state.selected_audio ?? "orig"}`}
         className="flux-video"
         src={`/api/channels/flux/stream?handle=${encodeURIComponent(playback.handle)}&start=${startAt.toFixed(3)}`}
         style={{ borderRadius: skin.panel.radius }}
@@ -123,14 +188,13 @@ function Player({
         }}
         onError={() => setFailed(true)}
       >
-        {state.subtitles.map((subtitle, index) => (
+        {subtitleOptions.map((subtitle) => (
           <track
-            key={`${subtitle.url}-${index}`}
+            key={subtitle.key}
             kind="subtitles"
-            src={`/api/channels/flux/subtitles?track=${index}`}
+            src={subtitle.src}
             srcLang={subtitle.lang}
             label={subtitle.label}
-            default={index === selected}
           />
         ))}
       </video>
@@ -158,17 +222,33 @@ function Player({
             {speed > 0 ? ` · ${speed.toFixed(1)} MB/s` : ""}
           </span>
         )}
-        {state.subtitles.length > 0 && (
+        {(tracks?.audio.length ?? 0) > 0 && (
+          <label>
+            Audio
+            <select
+              value={state.selected_audio === null ? "" : String(state.selected_audio)}
+              onChange={(event) => changeAudio(event.target.value)}
+            >
+              <option value="">Original</option>
+              {tracks?.audio.map((track) => (
+                <option key={track.index} value={track.index}>
+                  {audioLabel(track)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {subtitleOptions.length > 0 && (
           <label>
             Subtítulos
             <select
-              value={selected < 0 ? "" : String(selected)}
-              onChange={(event) => onSubtitle(Number(event.target.value))}
+              value={subtitleSelection}
+              onChange={(event) => setSubtitleSelection(event.target.value)}
             >
-              <option value="">Apagados</option>
-              {state.subtitles.map((subtitle, index) => (
-                <option key={`${subtitle.url}-${index}`} value={index}>
-                  {subtitle.label} · {subtitle.addon_name}
+              <option value="off">Apagados</option>
+              {subtitleOptions.map((subtitle, index) => (
+                <option key={subtitle.key} value={`track-${index}`}>
+                  {subtitle.label}
                 </option>
               ))}
             </select>
@@ -403,6 +483,7 @@ function MetaView({
 }
 
 export default function FluxChannel() {
+  const { skin, skinId, setSkin } = useMediaSkin();
   const [state, setState] = useState<FluxState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -515,7 +596,7 @@ export default function FluxChannel() {
         state={state}
         onStop={() => run("stop", "stop")}
         onRetry={() => run("retry", "retry")}
-        onSubtitle={selectSubtitle}
+        onAudio={(index) => run(`audio-${index ?? "orig"}`, "select_audio", { index })}
       />
     );
   }
@@ -527,7 +608,16 @@ export default function FluxChannel() {
   const stage = state?.stage ?? "home";
 
   return (
-    <div className="flux-root">
+    <div
+      className="flux-root"
+      style={
+        {
+          "--accent": skin.accent,
+          "--surface": skin.panel.background,
+          "--radius-lg": skin.panel.radius,
+        } as CSSProperties
+      }
+    >
       <header className="flux-header">
         <div className="flux-brand">
           <span className="flux-mark">
@@ -538,10 +628,22 @@ export default function FluxChannel() {
             <h1 className="flux-title">Flux</h1>
           </div>
         </div>
-        <div className="flux-counter">
-          {loading
-            ? "CARGANDO"
-            : `${sources.length} ${sources.length === 1 ? "FUENTE" : "FUENTES"}`}
+        <div className="flux-header-right">
+          <label className="flux-skin">
+            <span>SKIN</span>
+            <select value={skinId} onChange={(event) => setSkin(event.target.value)}>
+              {MEDIA_SKINS.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flux-counter">
+            {loading
+              ? "CARGANDO"
+              : `${sources.length} ${sources.length === 1 ? "FUENTE" : "FUENTES"}`}
+          </div>
         </div>
       </header>
 

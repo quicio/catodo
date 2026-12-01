@@ -2481,3 +2481,34 @@ html[data-glow="on"] .vol-hud {
   display: flex;
   gap: 10px;
 }
+
+.flux-header-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.flux-skin {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 1px;
+  color: var(--text-dim);
+}
+
+.flux-skin select {
+  padding: 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.flux-skin select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}

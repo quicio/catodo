@@ -40,7 +40,7 @@ El sitio vive en `site/` y se publica con GitHub Pages desde `main`.
 - **YouTube** — YouTube TV en un webview (plugin bundled, user-agent Android TV).
 - **Arcade** — Biblioteca local con player libretro embebido y marcos CRT.
 - **IPTV** — TV en vivo por M3U/M3U8 con zapping. La lista se carga desde Ajustes → IPTV, subiendo un archivo o indicando una URL/ruta. Al abrir el canal se verifican los streams y los caídos se ocultan del listado y del zapping (toggle `CAÍDOS` para verlos).
-- **Flux (primer corte)** — Canal nativo de discovery y streaming P2P. Administra **Fuentes** (addons compatibles con el protocolo de Stremio) desde Ajustes → Fuentes, valida manifests, explora catálogos/búsqueda/fichas/episodios y reproduce fuentes directas HTTP, HLS o torrents (addon o magnet manual) con handles opacos, `Range`, progreso/reanudación y métricas de peers/velocidad. No es un plugin web. Cátodo no incluye addons, catálogos ni indexadores: el usuario aporta sus propias fuentes.
+- **Flux (primer corte)** — Canal nativo de discovery y streaming P2P. Administra **Fuentes** (addons compatibles con el protocolo de Stremio) desde Ajustes → Fuentes, valida manifests, explora catálogos/búsqueda/fichas/episodios y reproduce fuentes directas HTTP, HLS o torrents (addon o magnet manual) con handles opacos, `Range`, progreso/reanudación, selector de audio/subtítulos, skins de Cátodo y métricas de peers/velocidad. No es un plugin web. Cátodo no incluye addons, catálogos ni indexadores: el usuario aporta sus propias fuentes.
 - **Screen Cast** — Recibe una sesión de proyección desde el remote.
 - **Canales de emisión** — Bibliotecas locales configurables (series/temporadas o videos planos), creadas desde Ajustes → Emisión. No hay un canal Anime implícito.
 - **TV, Crunchyroll, Max y proveedores** — Plugins del catálogo; se instalan desde Ajustes → Canales.
@@ -754,6 +754,8 @@ curl -X DELETE http://127.0.0.1:8767/api/plugins/netflix
 | PATCH  | `/api/flux/sources/{id}`        | Enable/order source (local-only)   |
 | DELETE | `/api/flux/sources/{id}`        | Remove source (local-only)         |
 | POST   | `/api/flux/sources/{id}/test`   | Re-fetch manifest + health (local) |
+| GET    | `/api/channels/flux/tracks`     | Audio/subtitle tracks for a handle |
+| GET    | `/api/channels/flux/embedded-subtitle` | Embedded subtitle as WebVTT |
 | POST   | `/api/volume?level=N\|+\|-`     | Set/adjust volume                  |
 | POST   | `/api/type`                     | Type text into the active webview  |
 | POST   | `/api/voice`                    | Voice command (text → action)      |

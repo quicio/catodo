@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { Icon, type IconName } from "../icons";
 import Anime4KCanvas from "../webgl/Anime4KCanvas";
-import { MEDIA_SKINS, UI, type MediaSkin } from "../media/skins";
+import { MEDIA_SKIN_KEY, MEDIA_SKINS, UI, type MediaSkin } from "../media/skins";
 
 interface Episode {
   path: string;
@@ -96,8 +96,6 @@ interface MediaState {
   subtitle_tracks?: SubtitleTrack[];
   selected_subtitle?: number | null;
 }
-
-const MEDIA_SKIN_KEY = "catodo:media-skin:v2";
 
 const LANGUAGE_NAMES: Record<string, string> = {
   spa: "Español",
@@ -341,6 +339,9 @@ export default function MediaChannel({
   useEffect(() => {
     try {
       window.localStorage.setItem(MEDIA_SKIN_KEY, skinId);
+      window.dispatchEvent(
+        new CustomEvent("catodo:media-skin-changed", { detail: { id: skinId } }),
+      );
     } catch {}
   }, [skinId]);
 
