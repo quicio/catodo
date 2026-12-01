@@ -1,0 +1,8 @@
+[advisories]
+# librqbit-utp 0.7 usa ringbuf 0.4.8 con SharedRb<Heap<u8>>. El advisory
+# RUSTSEC-2026-0293 sólo es alcanzable si el Drop de un elemento entra en
+# pánico dentro de Consumer::skip/clear; u8 no tiene Drop. Quitar este ignore
+# cuando librqbit-utp actualice a ringbuf >= 0.5.2.
+ignore = [
+  "RUSTSEC-2026-0293",
+]
