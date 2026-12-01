@@ -40,40 +40,31 @@ import type { SharedHomeState } from "./home/types";
 
 type TabId =
   | "general"
+  | "acceso"
   | "canales"
+  | "flux"
   | "iptv"
-  | "emision"
-  | "fuentes"
-  | "atajos"
-  | "modos"
+  | "bibliotecas"
   | "arcade"
   | "apariencia"
-  | "fondo"
-  | "tipografia"
-  | "efectos"
-  | "dominio";
+  | "detalle";
 
 const TAB_LABELS: Record<TabId, string> = {
   general: "General",
+  acceso: "Acceso remoto",
   canales: "Canales",
+  flux: "Cátodo Flux",
   iptv: "IPTV",
-  emision: "Emisión",
-  fuentes: "Fuentes",
-  atajos: "Atajos",
-  modos: "Modos",
+  bibliotecas: "Bibliotecas",
   arcade: "Arcade",
   apariencia: "Apariencia",
-  fondo: "Fondo",
-  tipografia: "Tipografía",
-  efectos: "Efectos",
-  dominio: "Dominio",
+  detalle: "Detalle visual",
 };
 
 const TAB_GROUPS: { label: string; tabs: TabId[] }[] = [
-  { label: "SISTEMA", tabs: ["general", "dominio"] },
-  { label: "CONTENIDO", tabs: ["canales", "iptv", "emision", "fuentes"] },
-  { label: "CONTROL", tabs: ["atajos", "modos", "arcade"] },
-  { label: "ESTILO", tabs: ["apariencia", "fondo", "tipografia", "efectos"] },
+  { label: "SISTEMA", tabs: ["general", "acceso"] },
+  { label: "CANALES", tabs: ["canales", "flux", "iptv", "bibliotecas", "arcade"] },
+  { label: "PERSONALIZACIÓN", tabs: ["apariencia", "detalle"] },
 ];
 
 const FONT_LABELS: Record<FontId, string> = {
@@ -208,6 +199,7 @@ function SettingsNav({
   // la sección activa quede visible.
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    activeRef.current?.focus({ preventScroll: true });
   }, [active]);
 
   return (
@@ -223,7 +215,8 @@ function SettingsNav({
                 type="button"
                 ref={isActive ? activeRef : undefined}
                 className="settings-nav-item"
-                aria-current={isActive ? "page" : undefined}
+                aria-current={isActive ? "true" : undefined}
+                aria-controls="settings-content"
                 onClick={() => onChange(id)}
               >
                 {TAB_LABELS[id]}
@@ -394,7 +387,12 @@ export default function AppearanceSettings({
   return (
     <div className="settings-body">
       <SettingsNav active={tab} onChange={setTab} />
-      <div className="settings-content">
+      <div
+        className="settings-content"
+        id="settings-content"
+        role="region"
+        aria-label="Contenido de ajustes"
+      >
 
       {/* ==== GENERAL ==== */}
       {tab === "general" && (
@@ -476,7 +474,9 @@ export default function AppearanceSettings({
           <div style={sectionLabel}>SESIÓN</div>
           <button
             type="button"
-            onClick={() => window.catodo?.requestQuit?.()}
+            onClick={() => {
+              if (window.confirm("¿Salir de Cátodo?")) window.catodo?.requestQuit?.();
+            }}
             style={{ ...rowStyle, color: "var(--danger)" }}
           >
             <Icon name="x" size={18} color="var(--danger)" />
@@ -492,20 +492,74 @@ export default function AppearanceSettings({
       {/* ==== IPTV ==== */}
       {tab === "iptv" && <IptvSettings />}
 
-      {/* ==== EMISIÓN ==== */}
-      {tab === "emision" && <EmissionSettings />}
+      {/* ==== BIBLIOTECAS ==== */}
+      {tab === "bibliotecas" && <EmissionSettings />}
 
-      {/* ==== FUENTES (FLUX) ==== */}
-      {tab === "fuentes" && <FluxSettings />}
+      {/* ==== CÁTODO FLUX ==== */}
+      {tab === "flux" && <FluxSettings />}
 
       {/* ==== ATAJOS ==== */}
-      {tab === "atajos" && <ShortcutSettings />}
+      {tab === "general" && <ShortcutSettings />}
 
       {/* ==== ARCADE ==== */}
       {tab === "arcade" && <ArcadeSettings />}
 
+      {/* ==== APARIENCIA ==== */}
+      {tab === "apariencia" && (
+        <>
+          <div style={sectionLabel}>TEMA</div>
+          {themes.map((t) => {
+            const active = t.id === theme.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setTheme(t.id)}
+                style={{
+                  ...rowStyle,
+                  background: active
+                    ? "color-mix(in srgb, var(--accent) 18%, transparent)"
+                    : "transparent",
+                  color: active ? "var(--text)" : "var(--text-dim)",
+                  borderLeft: `2px solid ${active ? "var(--accent)" : "transparent"}`,
+                }}
+              >
+                <span style={{ display: "inline-flex", gap: 2, flexShrink: 0 }}>
+                  {[t.colors.accent, t.colors.accentSoft, t.colors.bg].map((c, i) => (
+                    <span
+                      key={i}
+                      style={{
+                        width: 10,
+                        height: 10,
+                        borderRadius: "50%",
+                        background: c,
+                        border: "1px solid var(--border)",
+                      }}
+                    />
+                  ))}
+                </span>
+                <span style={{ fontFamily: FONT_STACKS[t.typography.display] }}>{t.name}</span>
+              </button>
+            );
+          })}
+
+          <div style={sectionLabel}>LAYOUT DEL HOME</div>
+          <Segmented<string>
+            value={layoutId}
+            onChange={(v) => onLayoutChange?.(v)}
+            options={(Object.keys(LAYOUTS) as Array<keyof typeof LAYOUTS>).map((id) => ({
+              id,
+              label: LAYOUT_LABELS[id] ?? id,
+            }))}
+          />
+          <div style={{ height: 6 }} />
+        </>
+      )}
+
+      {/* ==== FONDO ==== */}
+      {tab === "apariencia" && <WallpaperSettings homeState={homeState} />}
+
       {/* ==== MODOS ==== */}
-      {tab === "modos" && (
+      {tab === "apariencia" && (
         <>
           <div style={sectionLabel}>GUARDAR MODO ACTUAL</div>
           <div
@@ -657,62 +711,8 @@ export default function AppearanceSettings({
         </>
       )}
 
-      {/* ==== APARIENCIA ==== */}
-      {tab === "apariencia" && (
-        <>
-          <div style={sectionLabel}>TEMA</div>
-          {themes.map((t) => {
-            const active = t.id === theme.id;
-            return (
-              <button
-                key={t.id}
-                onClick={() => setTheme(t.id)}
-                style={{
-                  ...rowStyle,
-                  background: active
-                    ? "color-mix(in srgb, var(--accent) 18%, transparent)"
-                    : "transparent",
-                  color: active ? "var(--text)" : "var(--text-dim)",
-                  borderLeft: `2px solid ${active ? "var(--accent)" : "transparent"}`,
-                }}
-              >
-                <span style={{ display: "inline-flex", gap: 2, flexShrink: 0 }}>
-                  {[t.colors.accent, t.colors.accentSoft, t.colors.bg].map((c, i) => (
-                    <span
-                      key={i}
-                      style={{
-                        width: 10,
-                        height: 10,
-                        borderRadius: "50%",
-                        background: c,
-                        border: "1px solid var(--border)",
-                      }}
-                    />
-                  ))}
-                </span>
-                <span style={{ fontFamily: FONT_STACKS[t.typography.display] }}>{t.name}</span>
-              </button>
-            );
-          })}
-
-          <div style={sectionLabel}>LAYOUT DEL HOME</div>
-          <Segmented<string>
-            value={layoutId}
-            onChange={(v) => onLayoutChange?.(v)}
-            options={(Object.keys(LAYOUTS) as Array<keyof typeof LAYOUTS>).map((id) => ({
-              id,
-              label: LAYOUT_LABELS[id] ?? id,
-            }))}
-          />
-          <div style={{ height: 6 }} />
-        </>
-      )}
-
-      {/* ==== FONDO ==== */}
-      {tab === "fondo" && <WallpaperSettings homeState={homeState} />}
-
       {/* ==== TIPOGRAFÍA ==== */}
-      {tab === "tipografia" && (
+      {tab === "detalle" && (
         <>
           <div style={sectionLabel}>PERSONALIZACIÓN</div>
 
@@ -794,7 +794,7 @@ export default function AppearanceSettings({
       )}
 
       {/* ==== EFECTOS ==== */}
-      {tab === "efectos" && (
+      {tab === "detalle" && (
         <>
           <div style={sectionLabel}>EFECTOS</div>
           <TriState
@@ -852,8 +852,8 @@ export default function AppearanceSettings({
         </>
       )}
 
-      {/* ==== DOMINIO ==== */}
-      {tab === "dominio" && (
+      {/* ==== ACCESO REMOTO ==== */}
+      {tab === "acceso" && (
         <>
           <div style={sectionLabel}>TÚNEL PÚBLICO</div>
           <TunnelSection enabled={true} />
@@ -861,22 +861,24 @@ export default function AppearanceSettings({
         </>
       )}
 
-      <div
-        style={{
-          marginTop: 18,
-          paddingTop: 10,
-          borderTop: "1px solid var(--border)",
-          textAlign: "center",
-          fontFamily: "var(--font-mono)",
-          fontSize: 10,
-          letterSpacing: 1.5,
-          color: "var(--text-dim)",
-          opacity: 0.55,
-        }}
-        aria-label="Versión de Cátodo"
-      >
-        CÁTODO v{version || "…"}
-      </div>
+      {tab === "general" && (
+        <div
+          style={{
+            marginTop: 18,
+            paddingTop: 10,
+            borderTop: "1px solid var(--border)",
+            textAlign: "center",
+            fontFamily: "var(--font-mono)",
+            fontSize: 10,
+            letterSpacing: 1.5,
+            color: "var(--text-dim)",
+            opacity: 0.55,
+          }}
+          aria-label="Versión de Cátodo"
+        >
+          CÁTODO v{version || "…"}
+        </div>
+      )}
       </div>
     </div>
   );

@@ -241,11 +241,13 @@ export function useHomeState(state: AppState): SharedHomeState {
             !["range", "checkbox", "radio", "button", "submit", "reset"].includes(
               (t as HTMLInputElement).type,
             )));
-      if (typing) return;
       if (e.key === "Escape" && showConfig) {
         e.preventDefault();
         setShowConfig(false);
-      } else if (e.shiftKey && (e.code === "KeyC" || e.key.toLowerCase() === "c")) {
+        return;
+      }
+      if (typing) return;
+      if (e.shiftKey && (e.code === "KeyC" || e.key.toLowerCase() === "c")) {
         e.preventDefault();
         setShowConfig((s) => !s);
       }

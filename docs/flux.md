@@ -1,6 +1,6 @@
 # Flux
 
-Flux es el canal nativo de discovery y streaming P2P de Cátodo. No es un plugin
+Flux es el canal nativo de discovery y streaming P2P de Cátodo. Se configura desde **Ajustes → Cátodo Flux**. No es un plugin
 web: combina un cliente del protocolo de addons de Stremio con un motor
 BitTorrent embebido y el reproductor del kiosko.
 

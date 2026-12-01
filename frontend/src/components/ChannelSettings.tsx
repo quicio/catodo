@@ -33,7 +33,9 @@ const badgeStyle: CSSProperties = {
 };
 
 const actionStyle: CSSProperties = {
-  padding: "4px 8px",
+  minHeight: 30,
+  minWidth: 30,
+  padding: "6px 9px",
   fontSize: 10,
   fontFamily: "var(--font-mono)",
   background: "transparent",
@@ -310,6 +312,8 @@ export default function ChannelSettings() {
                     style={actionStyle}
                     disabled={busy !== null}
                     onClick={() => move(row.id, -1)}
+                    aria-label={`Subir ${row.name}`}
+                    title="Subir"
                   >
                     ↑
                   </button>
@@ -318,10 +322,27 @@ export default function ChannelSettings() {
                     style={actionStyle}
                     disabled={busy !== null}
                     onClick={() => move(row.id, 1)}
+                    aria-label={`Bajar ${row.name}`}
+                    title="Bajar"
                   >
                     ↓
                   </button>
                 </>
+              )}
+              {row.id === "flux" && (
+                <button
+                  type="button"
+                  style={actionStyle}
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new CustomEvent("catodo:open-settings-tab", {
+                        detail: { tab: "flux" },
+                      })
+                    )
+                  }
+                >
+                  Configurar
+                </button>
               )}
               {row.id === "spotify" && (
                 <button

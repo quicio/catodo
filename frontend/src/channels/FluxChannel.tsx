@@ -16,7 +16,7 @@ function openFuentes() {
   window.dispatchEvent(new Event("catodo:open-settings"));
   window.setTimeout(() => {
     window.dispatchEvent(
-      new CustomEvent("catodo:open-settings-tab", { detail: { tab: "fuentes" } })
+      new CustomEvent("catodo:open-settings-tab", { detail: { tab: "flux" } })
     );
   }, 80);
 }

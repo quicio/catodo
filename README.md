@@ -40,9 +40,9 @@ El sitio vive en `site/` y se publica con GitHub Pages desde `main`.
 - **YouTube** — YouTube TV en un webview (plugin bundled, user-agent Android TV).
 - **Arcade** — Biblioteca local con player libretro embebido y marcos CRT.
 - **IPTV** — TV en vivo por M3U/M3U8 con zapping. La lista se carga desde Ajustes → IPTV, subiendo un archivo o indicando una URL/ruta. Al abrir el canal se verifican los streams y los caídos se ocultan del listado y del zapping (toggle `CAÍDOS` para verlos).
-- **Flux (primer corte)** — Canal nativo de discovery y streaming P2P. Administra **Fuentes** (addons compatibles con el protocolo de Stremio) desde Ajustes → Fuentes, valida manifests, explora catálogos/búsqueda/fichas/episodios y reproduce fuentes directas HTTP, HLS o torrents (addon o magnet manual) con handles opacos, `Range`, progreso/reanudación, selector de audio/subtítulos, skins de Cátodo y métricas de peers/velocidad. No es un plugin web. Cátodo no incluye addons, catálogos ni indexadores: el usuario aporta sus propias fuentes.
+- **Flux (primer corte)** — Canal nativo de discovery y streaming P2P. Administra **Fuentes** (addons compatibles con el protocolo de Stremio) desde Ajustes → Cátodo Flux, valida manifests, explora catálogos/búsqueda/fichas/episodios y reproduce fuentes directas HTTP, HLS o torrents (addon o magnet manual) con handles opacos, `Range`, progreso/reanudación, selector de audio/subtítulos, skins de Cátodo y métricas de peers/velocidad. No es un plugin web. Cátodo no incluye addons, catálogos ni indexadores: el usuario aporta sus propias fuentes.
 - **Screen Cast** — Recibe una sesión de proyección desde el remote.
-- **Canales de emisión** — Bibliotecas locales configurables (series/temporadas o videos planos), creadas desde Ajustes → Emisión. No hay un canal Anime implícito.
+- **Canales de emisión** — Bibliotecas locales configurables (series/temporadas o videos planos), creadas desde Ajustes → Bibliotecas. No hay un canal Anime implícito.
 - **TV, Crunchyroll, Max y proveedores** — Plugins del catálogo; se instalan desde Ajustes → Canales.
 
 Los canales `web` son **plugins declarativos**: se definen con un `manifest.json`
@@ -276,7 +276,7 @@ publicados.
 - `F11` — pantalla completa
 - `Esc` — cierra Ajustes, sale de pantalla completa o vuelve al Home
 
-Los atajos personalizados se crean en **Ajustes → Atajos**: combos `Alt+…` para
+Los atajos personalizados se crean en **Ajustes → General → Atajos**: combos `Alt+…` para
 abrir un canal, Home, el menú, Ajustes, volumen, canal siguiente/anterior o
 pantalla completa. También se puede cambiar el prefijo del salto (`channel_jump_combo`).
 Las claves `channel_jump_combo` y `shortcuts` viven en el runtime config.
@@ -284,7 +284,7 @@ Las claves `channel_jump_combo` y `shortcuts` viven en el runtime config.
 ## Bibliotecas de medios
 
 Cada **canal de emisión** es una biblioteca local configurable que escanea una
-carpeta y se registra como canal propio. Se administra desde **Ajustes → Emisión**
+carpeta y se registra como canal propio. Se administra desde **Ajustes → Bibliotecas**
 o por API.
 
 - `kind: series` → agrupa por serie + temporada.

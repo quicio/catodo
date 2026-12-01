@@ -162,9 +162,35 @@ export default function FluxSettings() {
 
   return (
     <div style={{ padding: "4px 8px" }}>
-      <div style={{ fontSize: 11, color: "var(--text-dim)", lineHeight: 1.5 }}>
-        Flux usa fuentes compatibles con el protocolo de addons de Stremio. Se valida el
-        manifest al agregar; no se ejecuta código de terceros.
+      <div
+        style={{
+          paddingBottom: 12,
+          marginBottom: 6,
+          borderBottom: "1px solid var(--border)",
+        }}
+      >
+        <div
+          style={{
+            fontFamily: "var(--font-display)",
+            fontSize: 22,
+            fontWeight: 700,
+            letterSpacing: "-0.02em",
+            color: "var(--text)",
+          }}
+        >
+          CÁTODO FLUX
+        </div>
+        <div
+          style={{
+            marginTop: 3,
+            fontSize: 11,
+            lineHeight: 1.5,
+            color: "var(--text-dim)",
+          }}
+        >
+          Fuentes de addons y motor P2P del canal Flux. Se valida el manifest al
+          agregar; no se ejecuta código de terceros.
+        </div>
       </div>
 
       <div style={sectionLabel}>AGREGAR FUENTE</div>
@@ -401,10 +427,10 @@ export default function FluxSettings() {
         </div>
       </div>
 
-      <div style={{ ...sectionLabel, marginTop: 8 }}>NOTA</div>
-      <div style={{ padding: "0 8px", fontSize: 10.5, color: "var(--text-dim)", opacity: 0.75 }}>
-        Discovery, reproducción HTTP/HLS/P2P, progreso y métricas ya están conectados.
-        Quedan el upload de `.torrent`, la LRU de caché y la paridad total de eventos.
+      <div style={{ ...sectionLabel, marginTop: 8 }}>CÓMO FUNCIONA</div>
+      <div style={{ padding: "0 8px", fontSize: 10.5, lineHeight: 1.5, color: "var(--text-dim)", opacity: 0.8 }}>
+        Las fuentes se validan al agregarlas. El motor P2P usa la caché local y se
+        detiene al salir del canal; el progreso se guarda para reanudar.
       </div>
     </div>
   );

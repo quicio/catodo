@@ -63,7 +63,7 @@ En esta máquina (macOS arm64) se desarrolla el target Linux (`systemd/`,
   caliente, sin reiniciar.
 - Canales de emisión: `libraries` define canales de medios con nombre, carpeta,
   modo `series`/`movies`/`collections`, icono, color y orden (CRUD en
-  Ajustes → Emisión, local-only; la carpeta se elige con el diálogo nativo).
+  Ajustes → Bibliotecas, local-only; la carpeta se elige con el diálogo nativo).
   No hay Anime builtin; `anime_dir`/`anime_progress` quedan
   inertes. El menú (Tab) y Home usan los metadatos de cada canal. La emisión
   remuxea a MP4 con caché, ofrece selector de audio por pista (persistido por
@@ -88,7 +88,7 @@ En esta máquina (macOS arm64) se desarrolla el target Linux (`systemd/`,
 - Atajos: `Tab` menú vertical, `Alt+C` + número para salto
   arbitrario, `Shift+C` abre Ajustes como drawer sobre cualquier canal sin
   desmontarlo (los webviews lo reenvían si el foco no está en un input), y
-  combos personalizados en Ajustes → Atajos. Persisten en
+  combos personalizados en Ajustes → General → Atajos. Persisten en
   `channel_jump_combo`/`shortcuts`; los webviews reenvían Alt+tecla y dígitos.
 - Los remotos se listan sin token y se revocan desde Ajustes
   (`GET/DELETE /api/pair/devices`, local-only). Los tokens vencen a los 30 días
