@@ -1,0 +1,344 @@
+//! Embedded BitTorrent engine for Flux.
+//!
+//! The session starts lazily on the first torrent playback. Only one torrent is
+//! active at a time; stopping it deletes its partial files.
+
+use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{bail, Context, Result};
+use librqbit::api::TorrentIdOrHash;
+use librqbit::{
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, ManagedTorrent, Session, TorrentStats,
+};
+use serde::Serialize;
+use serde_json::{json, Value};
+use tokio::io::{AsyncRead, AsyncSeek};
+use tokio::sync::Mutex;
+
+const VIDEO_EXTS: &[&str] = &["mp4", "m4v", "mkv", "webm", "avi", "mov"];
+const METADATA_TIMEOUT: Duration = Duration::from_secs(45);
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TorrentInfo {
+    pub info_hash: String,
+    pub file_id: usize,
+    pub file_name: String,
+    pub file_len: u64,
+    pub title: String,
+}
+
+#[derive(Clone)]
+struct ActiveTorrent {
+    handle: Arc<ManagedTorrent>,
+    info: TorrentInfo,
+}
+
+pub struct TorrentEngine {
+    cache_dir: PathBuf,
+    session: Mutex<Option<Arc<Session>>>,
+    active: Mutex<Option<ActiveTorrent>>,
+    peer_limit: AtomicUsize,
+}
+
+impl TorrentEngine {
+    pub fn new(data_dir: impl Into<PathBuf>) -> Self {
+        Self {
+            cache_dir: data_dir.into().join("flux-cache").join("torrents"),
+            session: Mutex::new(None),
+            active: Mutex::new(None),
+            peer_limit: AtomicUsize::new(60),
+        }
+    }
+
+    pub fn set_peer_limit(&self, limit: usize) {
+        if limit > 0 {
+            self.peer_limit.store(limit, Ordering::Relaxed);
+        }
+    }
+
+    async fn session(&self) -> Result<Arc<Session>> {
+        let mut slot = self.session.lock().await;
+        if let Some(session) = slot.as_ref() {
+            return Ok(session.clone());
+        }
+        tokio::fs::create_dir_all(&self.cache_dir)
+            .await
+            .context("no se pudo crear el cache de Flux")?;
+        let session = Session::new(self.cache_dir.clone()).await?;
+        *slot = Some(session.clone());
+        Ok(session)
+    }
+
+    pub async fn activate(
+        &self,
+        info_hash: &str,
+        file_idx: Option<i64>,
+        sources: &[String],
+        title: &str,
+    ) -> Result<TorrentInfo> {
+        let info_hash = info_hash.trim();
+        if !valid_info_hash(info_hash) {
+            bail!("info hash inválido");
+        }
+        let magnet = magnet_uri(info_hash, sources, title);
+        self.activate_magnet(&magnet, file_idx, title).await
+    }
+
+    pub async fn activate_magnet(
+        &self,
+        magnet: &str,
+        file_idx: Option<i64>,
+        title: &str,
+    ) -> Result<TorrentInfo> {
+        let magnet = magnet.trim();
+        if !magnet.starts_with("magnet:?") {
+            bail!("el magnet debe empezar con magnet:?");
+        }
+        self.stop().await;
+        let session = self.session().await?;
+        let requested = file_idx
+            .map(|index| usize::try_from(index).map_err(|_| anyhow::anyhow!("fileIdx inválido")))
+            .transpose()?;
+
+        let file_id = if let Some(requested) = requested {
+            requested
+        } else {
+            let response = session
+                .add_torrent(
+                    AddTorrent::from_url(magnet.to_string()),
+                    Some(AddTorrentOptions {
+                        list_only: true,
+                        ..Default::default()
+                    }),
+                )
+                .await
+                .context("no se pudo leer el torrent")?;
+            let AddTorrentResponse::ListOnly(list) = response else {
+                bail!("el addon no devolvió la lista de archivos");
+            };
+            let files = list
+                .info
+                .iter_file_details_ext()
+                .enumerate()
+                .map(|(index, file)| (index, file.details.filename.to_pathbuf(), file.details.len))
+                .collect::<Vec<_>>();
+            choose_file(&files, None).context("el torrent no tiene archivos de video")?
+        };
+
+        let response = session
+            .add_torrent(
+                AddTorrent::from_url(magnet.to_string()),
+                Some(AddTorrentOptions {
+                    only_files: Some(vec![file_id]),
+                    overwrite: true,
+                    peer_limit: Some(self.peer_limit.load(Ordering::Relaxed)),
+                    ..Default::default()
+                }),
+            )
+            .await
+            .context("no se pudo agregar el torrent")?;
+        let handle = response
+            .into_handle()
+            .context("el torrent no se agregó a la sesión")?;
+        tokio::time::timeout(METADATA_TIMEOUT, handle.wait_until_initialized())
+            .await
+            .context("timeout esperando metadata del torrent")??;
+        let metadata = handle
+            .metadata
+            .load_full()
+            .context("el torrent no tiene metadata")?;
+        let file = metadata
+            .file_infos
+            .get(file_id)
+            .context("fileIdx fuera de rango")?;
+        validate_path(&file.relative_filename)?;
+        let info = TorrentInfo {
+            info_hash: handle.info_hash().as_string(),
+            file_id,
+            file_name: file.relative_filename.to_string_lossy().to_string(),
+            file_len: file.len,
+            title: if title.trim().is_empty() {
+                handle.name().unwrap_or_else(|| "Flux".to_string())
+            } else {
+                title.to_string()
+            },
+        };
+        *self.active.lock().await = Some(ActiveTorrent {
+            handle,
+            info: info.clone(),
+        });
+        Ok(info)
+    }
+
+    pub async fn open_stream(
+        &self,
+        start: u64,
+    ) -> Result<impl AsyncRead + AsyncSeek + Send + Unpin + 'static> {
+        let active = self.active.lock().await.as_ref().cloned();
+        let active = active.context("no hay un torrent activo")?;
+        let mut stream = active
+            .handle
+            .clone()
+            .stream(active.info.file_id)
+            .await
+            .context("no se pudo abrir el stream del torrent")?;
+        if start > 0 {
+            use tokio::io::AsyncSeekExt;
+            stream
+                .seek(std::io::SeekFrom::Start(start))
+                .await
+                .context("no se pudo buscar dentro del torrent")?;
+        }
+        Ok(stream)
+    }
+
+    pub async fn snapshot(&self) -> Option<Value> {
+        let active = self.active.lock().await.as_ref().cloned()?;
+        let stats: TorrentStats = active.handle.stats();
+        let stats = serde_json::to_value(&stats).ok()?;
+        Some(json!({
+            "info_hash": active.info.info_hash,
+            "file_id": active.info.file_id,
+            "file_name": active.info.file_name,
+            "file_len": active.info.file_len,
+            "title": active.info.title,
+            "stats": stats,
+            "progress": if stats["total_bytes"].as_u64().unwrap_or(0) > 0 {
+                stats["progress_bytes"].as_u64().unwrap_or(0) as f64
+                    / stats["total_bytes"].as_u64().unwrap_or(1) as f64
+            } else {
+                0.0
+            },
+        }))
+    }
+
+    pub async fn stop(&self) {
+        let active = self.active.lock().await.take();
+        if let Some(active) = active {
+            let session = self.session.lock().await.clone();
+            if let Some(session) = session {
+                let _ = session
+                    .delete(TorrentIdOrHash::Id(active.handle.id()), true)
+                    .await;
+            }
+        }
+    }
+
+    pub async fn shutdown(&self) {
+        self.stop().await;
+        let session = self.session.lock().await.take();
+        if let Some(session) = session {
+            session.stop().await;
+        }
+    }
+}
+
+fn valid_info_hash(value: &str) -> bool {
+    (value.len() == 40 && value.chars().all(|c| c.is_ascii_hexdigit()))
+        || (value.len() == 32 && value.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
+fn magnet_uri(info_hash: &str, sources: &[String], title: &str) -> String {
+    let mut uri = format!("magnet:?xt=urn:btih:{info_hash}");
+    if !title.trim().is_empty() {
+        uri.push_str("&dn=");
+        uri.push_str(&encode(title));
+    }
+    for tracker in sources
+        .iter()
+        .filter_map(|source| source.strip_prefix("tracker:"))
+    {
+        uri.push_str("&tr=");
+        uri.push_str(&encode(tracker));
+    }
+    uri
+}
+
+fn encode(value: &str) -> String {
+    url::form_urlencoded::byte_serialize(value.as_bytes())
+        .collect::<String>()
+        .replace('+', "%20")
+}
+
+fn choose_file(files: &[(usize, PathBuf, u64)], requested: Option<usize>) -> Option<usize> {
+    if let Some(requested) = requested {
+        return files
+            .iter()
+            .find(|(index, _, _)| *index == requested)
+            .map(|(index, _, _)| *index);
+    }
+    files
+        .iter()
+        .filter(|(_, path, _)| is_video(path))
+        .max_by_key(|(_, _, len)| *len)
+        .map(|(index, _, _)| *index)
+}
+
+fn is_video(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .map(|extension| VIDEO_EXTS.contains(&extension.to_ascii_lowercase().as_str()))
+        .unwrap_or(false)
+}
+
+fn validate_path(path: &Path) -> Result<()> {
+    if path.components().any(|component| {
+        matches!(
+            component,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        )
+    }) {
+        bail!("el torrent contiene una ruta insegura");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_info_hashes() {
+        assert!(valid_info_hash("0123456789abcdef0123456789abcdef01234567"));
+        assert!(valid_info_hash("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"));
+        assert!(!valid_info_hash("short"));
+        assert!(!valid_info_hash("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"));
+    }
+
+    #[test]
+    fn builds_magnet_with_trackers() {
+        let magnet = magnet_uri(
+            "0123456789abcdef0123456789abcdef01234567",
+            &[
+                "tracker:https://tracker.example/announce?x=1".to_string(),
+                "dht:ignored".to_string(),
+            ],
+            "Mi Película",
+        );
+        assert!(magnet.contains("xt=urn:btih:0123456789abcdef0123456789abcdef01234567"));
+        assert!(magnet.contains("dn=Mi%20Pel%C3%ADcula"));
+        assert!(magnet.contains("tr=https%3A%2F%2Ftracker.example%2Fannounce%3Fx%3D1"));
+    }
+
+    #[test]
+    fn chooses_requested_or_largest_video() {
+        let files = vec![
+            (0, PathBuf::from("cover.jpg"), 100),
+            (1, PathBuf::from("movie.mkv"), 900),
+            (2, PathBuf::from("sample.mp4"), 50),
+        ];
+        assert_eq!(choose_file(&files, None), Some(1));
+        assert_eq!(choose_file(&files, Some(2)), Some(2));
+        assert_eq!(choose_file(&files, Some(9)), None);
+    }
+
+    #[test]
+    fn rejects_unsafe_paths() {
+        assert!(validate_path(Path::new("movie.mkv")).is_ok());
+        assert!(validate_path(Path::new("../movie.mkv")).is_err());
+        assert!(validate_path(Path::new("/etc/passwd")).is_err());
+    }
+}

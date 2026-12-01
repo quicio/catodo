@@ -118,12 +118,7 @@ Alternativas:
 | `rqbit` como sidecar | Aísla el motor, pero agrega proceso, puerto, lifecycle y empaquetado; contradice el runtime único. |
 | Descargar y luego reproducir | Simple, pero no cumple streaming progresivo. |
 
-**Decisión pendiente crítica:** `librqbit` 9.x usa edition 2024 y exige un Rust más nuevo que el `rust-version = "1.80"` del workspace. Hay dos caminos:
-
-1. Subir el MSRV del workspace (CI ya usa stable; hay que documentar el cambio).
-2. Fijar una versión 8.x con edition 2021 y verificar que el streaming/seek del MVP esté disponible.
-
-La elección se valida en un spike y se registra en un ADR nuevo antes de agregar la dependencia. También hay que medir peso de binario, tiempo de compilación y features: usar `default-features = false` y sólo el TLS/HTTP que necesitemos.
+- **Decisión aplicada:** `librqbit` 9.1.0, Apache-2.0, con `default-features = false` y `rust-tls`; el workspace sube su MSRV a **1.85** por edition 2024. La decisión queda en `docs/adr/0014-librqbit-torrent-engine.md`.
 
 ### 6. Stream Manager y handles opacos
 
@@ -222,10 +217,12 @@ Para el player, `MediaChannel.tsx` ya tiene el chrome que queremos (skins, barra
 - Si se sube el MSRV, actualizar `rust-version`, CI, README y el instalador antes de mergear.
 - La UI de Fuentes puede ocultarse tras un flag de configuración si se necesita desactivar el canal en producción sin revertir código.
 
-## Decisiones pendientes antes de implementar
+## Decisiones pendientes
 
-1. **`librqbit` 9.x + subir MSRV** vs **fijar 8.x compatible con Rust 1.80**. Requiere spike y ADR.
-2. **Seek de MKV en el MVP**: restart de ffmpeg aceptable o se limita/etiqueta como experimental hasta un HLS VOD.
+1. **`librqbit` 9.x + MSRV 1.85**: resuelto con ADR-0014. Queda medir peso/compilación final.
+2. **MKV/AVI en torrents**: hoy sólo se reproducen contenedores nativos (MP4/WebM) y HLS; falta el remux ffmpeg con seek para MKV.
 3. **Alcance de la extracción del player**: primitives compartidas completas o reutilización mínima en el primer corte.
 4. **Subida de archivos `.torrent`**: el MVP soporta magnet; el upload de `.torrent` puede quedar para una fase siguiente.
 5. **Addons con autenticación** (headers/cookies propios): fuera del MVP salvo que un addon real lo exija; se documenta la limitación.
+
+HLS, progreso/reanudación, handles opacos, magnet manual y métricas push ya están implementados.

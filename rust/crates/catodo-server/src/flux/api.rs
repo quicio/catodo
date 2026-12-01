@@ -1,9 +1,17 @@
 //! HTTP handlers for Flux addon source administration.
 
-use axum::extract::{Extension, Path, State};
-use axum::http::StatusCode;
+use std::process::Stdio;
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::extract::{Extension, Path, Query, State};
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::{json, Value};
+use tokio::io::AsyncReadExt;
+use tokio::process::Command;
+use tokio_util::io::ReaderStream;
 
 use crate::pair::RequestOrigin;
 use crate::ServerState;
@@ -142,4 +150,261 @@ pub async fn test_source(
         "health": health,
         "sources": sources,
     })))
+}
+
+pub async fn stream(
+    State(state): State<ServerState>,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(token) = query.get("handle") else {
+        return error_response(StatusCode::NOT_FOUND, "handle requerido");
+    };
+    let Some(handle) = state.flux.resolve_stream_handle(token).await else {
+        return error_response(StatusCode::NOT_FOUND, "handle inválido o expirado");
+    };
+    match handle.kind.as_str() {
+        "direct" => direct_stream(&state, handle, &headers).await,
+        "hls" => hls_stream(handle).await,
+        "torrent" => torrent_stream(&state, handle, &headers).await,
+        kind => error_response(
+            StatusCode::BAD_REQUEST,
+            format!("stream kind '{kind}' todavía no está disponible"),
+        ),
+    }
+}
+
+async fn direct_stream(
+    state: &ServerState,
+    handle: super::sources::StreamHandle,
+    headers: &HeaderMap,
+) -> Response {
+    let mut request = state.flux.http().get(&handle.url);
+    for (name, value) in handle.headers {
+        request = request.header(name, value);
+    }
+    if let Some(range) = headers.get(header::RANGE) {
+        request = request.header(header::RANGE, range);
+    }
+    let upstream = match request.send().await {
+        Ok(response) => response,
+        Err(error) => {
+            return error_response(
+                StatusCode::BAD_GATEWAY,
+                format!("no se pudo abrir la fuente: {error}"),
+            );
+        }
+    };
+    let status = upstream.status();
+    let mut builder = Response::builder().status(status);
+    for name in [
+        header::CONTENT_TYPE,
+        header::CONTENT_LENGTH,
+        header::CONTENT_RANGE,
+        header::ACCEPT_RANGES,
+        header::CACHE_CONTROL,
+    ] {
+        if let Some(value) = upstream.headers().get(&name) {
+            builder = builder.header(name, value);
+        }
+    }
+    builder
+        .body(Body::from_stream(upstream.bytes_stream()))
+        .unwrap_or_else(|error| {
+            error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("respuesta inválida: {error}"),
+            )
+        })
+}
+
+async fn hls_stream(handle: super::sources::StreamHandle) -> Response {
+    let header_block = if handle.headers.is_empty() {
+        None
+    } else {
+        Some(
+            handle
+                .headers
+                .iter()
+                .map(|(name, value)| format!("{name}: {value}\r\n"))
+                .collect::<String>(),
+        )
+    };
+    let ffprobe = crate::iptv::resolve_binary("ffprobe");
+    let codecs =
+        crate::iptv::probe_source(&ffprobe, &handle.url, &header_block, Duration::from_secs(6))
+            .await
+            .unwrap_or_default();
+    let args = crate::iptv::ffmpeg_args(&handle.url, &header_block, &codecs);
+    let ffmpeg = crate::iptv::resolve_binary("ffmpeg");
+    let mut child = match Command::new(ffmpeg)
+        .args(&args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(error) => {
+            return error_response(
+                StatusCode::BAD_GATEWAY,
+                format!("no se pudo lanzar ffmpeg: {error}"),
+            );
+        }
+    };
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    tokio::spawn(async move {
+        let _ = child.wait().await;
+    });
+    if let Some(stderr) = stderr {
+        tokio::spawn(async move {
+            use tokio::io::{AsyncBufReadExt, BufReader};
+            let mut lines = BufReader::new(stderr).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                tracing::warn!(%line, "flux hls ffmpeg");
+            }
+        });
+    }
+    let Some(stdout) = stdout else {
+        return error_response(StatusCode::BAD_GATEWAY, "ffmpeg no devolvió video");
+    };
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "video/mp4")
+        .header(header::CACHE_CONTROL, "no-store")
+        .body(Body::from_stream(ReaderStream::new(stdout)))
+        .unwrap_or_else(|error| {
+            error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("respuesta inválida: {error}"),
+            )
+        })
+}
+
+async fn torrent_stream(
+    state: &ServerState,
+    handle: super::sources::StreamHandle,
+    headers: &HeaderMap,
+) -> Response {
+    let len = handle.torrent_len.unwrap_or(0);
+    if len == 0 {
+        return error_response(StatusCode::NOT_FOUND, "el torrent no tiene tamaño");
+    }
+    let (start, end, partial) = match parse_range(headers.get(header::RANGE), len) {
+        Ok(range) => range,
+        Err(detail) => return error_response(StatusCode::RANGE_NOT_SATISFIABLE, detail),
+    };
+    let length = end - start + 1;
+    let stream = match state.flux.torrent.open_stream(start).await {
+        Ok(stream) => stream,
+        Err(error) => {
+            return error_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                format!("torrent no listo: {error}"),
+            );
+        }
+    };
+    let content_type = handle
+        .file_name
+        .as_deref()
+        .map(|name| {
+            mime_guess::from_path(name)
+                .first_or_octet_stream()
+                .to_string()
+        })
+        .unwrap_or_else(|| "application/octet-stream".to_string());
+    let mut builder = Response::builder()
+        .status(if partial {
+            StatusCode::PARTIAL_CONTENT
+        } else {
+            StatusCode::OK
+        })
+        .header(header::CONTENT_TYPE, content_type)
+        .header(header::CONTENT_LENGTH, length)
+        .header(header::ACCEPT_RANGES, "bytes");
+    if partial {
+        builder = builder.header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{len}"));
+    }
+    builder
+        .body(Body::from_stream(ReaderStream::new(stream.take(length))))
+        .unwrap_or_else(|error| {
+            error_response(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("respuesta inválida: {error}"),
+            )
+        })
+}
+
+fn parse_range(
+    value: Option<&axum::http::HeaderValue>,
+    len: u64,
+) -> Result<(u64, u64, bool), String> {
+    let Some(value) = value else {
+        return Ok((0, len - 1, false));
+    };
+    let value = value.to_str().map_err(|_| "Range inválido".to_string())?;
+    let value = value
+        .strip_prefix("bytes=")
+        .ok_or_else(|| "sólo se soporta Range bytes".to_string())?;
+    if value.contains(',') {
+        return Err("sólo se soporta un rango".to_string());
+    }
+    let (start, end) = value
+        .split_once('-')
+        .ok_or_else(|| "Range inválido".to_string())?;
+    if start.is_empty() {
+        let suffix = end
+            .parse::<u64>()
+            .map_err(|_| "Range inválido".to_string())?;
+        if suffix == 0 {
+            return Err("Range inválido".to_string());
+        }
+        let start = len.saturating_sub(suffix);
+        return Ok((start, len - 1, true));
+    }
+    let start = start
+        .parse::<u64>()
+        .map_err(|_| "Range inválido".to_string())?;
+    let end = if end.is_empty() {
+        len - 1
+    } else {
+        end.parse::<u64>()
+            .map_err(|_| "Range inválido".to_string())?
+            .min(len - 1)
+    };
+    if start >= len || start > end {
+        return Err("Range fuera de rango".to_string());
+    }
+    Ok((start, end, true))
+}
+
+fn error_response(status: StatusCode, detail: impl Into<String>) -> Response {
+    (status, Json(json!({ "detail": detail.into() }))).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_range;
+    use axum::http::HeaderValue;
+
+    #[test]
+    fn parses_ranges() {
+        assert_eq!(parse_range(None, 100).unwrap(), (0, 99, false));
+        assert_eq!(
+            parse_range(Some(&HeaderValue::from_static("bytes=0-9")), 100).unwrap(),
+            (0, 9, true)
+        );
+        assert_eq!(
+            parse_range(Some(&HeaderValue::from_static("bytes=90-")), 100).unwrap(),
+            (90, 99, true)
+        );
+        assert_eq!(
+            parse_range(Some(&HeaderValue::from_static("bytes=-10")), 100).unwrap(),
+            (90, 99, true)
+        );
+        assert!(parse_range(Some(&HeaderValue::from_static("bytes=100-")), 100).is_err());
+        assert!(parse_range(Some(&HeaderValue::from_static("items=0-1")), 100).is_err());
+    }
 }

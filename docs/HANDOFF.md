@@ -70,12 +70,19 @@ En esta máquina (macOS arm64) se desarrolla el target Linux (`systemd/`,
   canal) y subtítulos de texto convertidos a WebVTT; el progreso se guarda
   también al cambiar de canal.
 - Flux (primer corte): canal nativo `flux` (tipo `flux`) registrado en
-  `build_default_channels`, con vista propia y onboarding. Las Fuentes viven en
-  `flux_sources.json`, se instalan/validan por manifest y se administran con
-  `/api/flux/sources` (local-only, eventos `flux_sources_changed`). Los límites
+  `build_default_channels`, con vista propia, onboarding, catálogos, búsqueda,
+  fichas, episodios, subtítulos y reproducción directa HTTP, HLS o P2P. Las
+  Fuentes viven en `flux_sources.json`, se instalan/validan por manifest y se
+  administran con `/api/flux/sources` (local-only, eventos
+  `flux_sources_changed`). Los handles de reproducción son opacos y expiran;
+  `/api/channels/flux/stream` proxya HTTP/HLS o sirve el torrent con `Range`.
+  El motor `librqbit` (ADR-0014) es lazy, mantiene un solo torrent activo, usa
+  `<data>/flux-cache/torrents`, publica métricas por `flux_torrent_stats` y
+  borra parciales al detener. El progreso/reanudación vive en
+  `flux_progress.json` (cap 200). Los límites
   `flux_cache_dir`/`flux_cache_max_gb`/`flux_max_peers`/`flux_seed_enabled` son
-  local-only. Discovery, reproducción, handles y motor BitTorrent quedan para la
-  próxima etapa del change `flux-channel`.
+  local-only. `.torrent` upload, LRU de caché, paridad completa de eventos y
+  extracción del chrome de Media quedan para la próxima etapa.
 - Atajos: `Tab` menú vertical, `Alt+C` + número para salto
   arbitrario, `Shift+C` abre Ajustes como drawer sobre cualquier canal sin
   desmontarlo (los webviews lo reenvían si el foco no está en un input), y

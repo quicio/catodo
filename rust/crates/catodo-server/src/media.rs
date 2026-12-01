@@ -451,18 +451,18 @@ impl MediaChannel {
         if cache.exists() {
             return Ok(cache);
         }
-        let copy_video = probe.map_or(true, |probe| {
+        let copy_video = probe.is_none_or(|probe| {
             matches!(probe.video.as_deref(), Some("h264"))
                 && matches!(
                     probe.video_pix_fmt.as_deref(),
                     Some("yuv420p" | "yuvj420p") | None
                 )
         });
-        let copy_audio = probe.map_or(true, |probe| {
+        let copy_audio = probe.is_none_or(|probe| {
             probe
                 .audio
                 .get(audio_ordinal)
-                .map_or(true, AudioTrack::is_playable)
+                .is_none_or(AudioTrack::is_playable)
         });
         if let Some(parent) = cache.parent() {
             tokio::fs::create_dir_all(parent).await?;
@@ -543,9 +543,9 @@ impl MediaChannel {
         // hay que remuxear para entregar el audio correcto.
         let native_direct = is_native_container(source)
             && audio_ordinal == 0
-            && probe.as_ref().map_or(true, |probe| {
-                probe.audio.first().map_or(true, AudioTrack::is_playable)
-            });
+            && probe
+                .as_ref()
+                .is_none_or(|probe| probe.audio.first().is_none_or(AudioTrack::is_playable));
         if native_direct {
             return source.to_path_buf();
         }

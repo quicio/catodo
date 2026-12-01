@@ -9,7 +9,7 @@ members = [
 [workspace.package]
 version = "0.18.1"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.85"
 license = "MIT"
 authors = ["Cátodo Project"]
 
@@ -37,6 +37,7 @@ rumqttc = { version = "0.25", default-features = false }
 uuid = { version = "1", features = ["v4"] }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
+librqbit = { version = "9.1.0", default-features = false, features = ["rust-tls"] }
 
 # Sin esto, target/debug/incremental crece ~5,6 GB por ciclo de compilación.
 [profile.dev]

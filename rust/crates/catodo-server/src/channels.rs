@@ -388,7 +388,7 @@ pub async fn build_default_channels(
     }
     channels.extend(build_media_channels(config, broker, data_dir).await);
     channels.push(Arc::new(IptvChannel::new(config.clone(), broker.clone())));
-    channels.push(Arc::new(FluxChannel::new(flux)));
+    channels.push(Arc::new(FluxChannel::new(flux, broker.clone())));
     channels.push(ArcadeChannel::new(config.clone(), broker.clone()));
     channels.push(Arc::new(PlaceholderChannel::new(
         ChannelInfo::new("screen-cast", "Pantalla", "cast")

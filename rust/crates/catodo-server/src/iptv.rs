@@ -215,12 +215,12 @@ fn header_block(headers: &Map<String, Value>) -> Option<String> {
 /// Detecta si la fuente es HLS (se puede re-encapsular con `-c copy`).
 /// Codecs de la fuente, para decidir cuándo se puede copiar sin transcodificar.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct SourceCodecs {
+pub(crate) struct SourceCodecs {
     video: Option<String>,
     audio: Option<String>,
 }
 
-async fn probe_source(
+pub(crate) async fn probe_source(
     ffprobe: &str,
     url: &str,
     headers: &Option<String>,
@@ -287,7 +287,11 @@ async fn probe_codecs(ffprobe: &str, url: &str, headers: &Option<String>) -> Sou
 /// Chromium no reproduce MPEG-TS en un `<video>`; fMP4 progresivo sí. Se copia
 /// el video/audio cuando el codec ya es compatible (H.264/AAC) y se transcodifica
 /// sólo lo que haga falta.
-fn ffmpeg_args(url: &str, headers: &Option<String>, codecs: &SourceCodecs) -> Vec<String> {
+pub(crate) fn ffmpeg_args(
+    url: &str,
+    headers: &Option<String>,
+    codecs: &SourceCodecs,
+) -> Vec<String> {
     let mut args = vec![
         "-hide_banner".to_string(),
         "-loglevel".to_string(),

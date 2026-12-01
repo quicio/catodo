@@ -59,6 +59,7 @@ pub fn router(state: ServerState) -> Router {
         .route("/api/channels/{channel_id}/command", post(channel_command))
         .route("/api/channels/{channel_id}/episodes", get(channel_episodes))
         .route("/api/channels/{channel_id}/history", get(channel_history))
+        .route("/api/channels/flux/stream", get(crate::flux::api::stream))
         .route("/api/channels/{channel_id}/stream", get(channel_stream))
         .route(
             "/api/channels/{channel_id}/subtitles",

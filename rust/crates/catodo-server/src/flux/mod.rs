@@ -1,33 +1,459 @@
 //! Flux: a native discovery + P2P channel.
 //!
-//! This first slice registers the channel and manages addon sources. The
-//! torrent engine, discovery resources and playback are implemented in later
-//! slices of `openspec/changes/flux-channel`.
+//! This slice adds addon discovery (catalogs, search, meta, streams and
+//! subtitles) and direct HTTP playback through opaque handles. The torrent
+//! engine and remuxed/HLS playback land in the next slice.
 
+pub mod addons;
 pub mod api;
 pub mod sources;
+pub mod torrent;
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use catodo_domain::ChannelInfo;
+use serde::Serialize;
 use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
+use tokio::sync::Mutex;
+use tokio::task::JoinHandle;
 
 use crate::channels::Channel;
+use crate::events::EventBroker;
 
+pub use addons::{CatalogItem, CatalogRef, FluxMeta, FluxStream, FluxSubtitle, MetaVideo};
 pub use sources::{FluxManifest, FluxResource, FluxService, FluxSource, SourceHealth};
+
+#[derive(Debug, Clone, Serialize)]
+struct PlaybackState {
+    handle: String,
+    title: String,
+    addon: String,
+    kind: String,
+}
+
+fn progress_key(addon_id: &str, kind: &str, meta_id: &str, video_id: &str) -> String {
+    format!("{addon_id}|{kind}|{meta_id}|{video_id}")
+}
+
+#[derive(Default)]
+struct FluxSession {
+    stage: String,
+    query: String,
+    items: Vec<CatalogItem>,
+    selected_catalog: Option<CatalogRef>,
+    meta: Option<FluxMeta>,
+    selected_video: Option<String>,
+    streams: Vec<FluxStream>,
+    subtitles: Vec<FluxSubtitle>,
+    selected_subtitle: Option<usize>,
+    playback: Option<PlaybackState>,
+    progress_key: Option<String>,
+    error: Option<String>,
+    loading: Option<String>,
+}
 
 pub struct FluxChannel {
     service: Arc<FluxService>,
+    broker: EventBroker,
     open: AtomicBool,
+    session: Mutex<FluxSession>,
+    stats_task: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl FluxChannel {
-    pub fn new(service: Arc<FluxService>) -> Self {
+    pub fn new(service: Arc<FluxService>, broker: EventBroker) -> Self {
         Self {
             service,
+            broker,
             open: AtomicBool::new(false),
+            session: Mutex::new(FluxSession {
+                stage: "home".to_string(),
+                ..Default::default()
+            }),
+            stats_task: Mutex::new(None),
+        }
+    }
+
+    fn build_catalogs(&self) -> Vec<CatalogRef> {
+        self.service
+            .enabled_sources()
+            .iter()
+            .flat_map(addons::catalogs_for)
+            .collect()
+    }
+
+    async fn start_stats_loop(&self) {
+        let service = self.service.clone();
+        let broker = self.broker.clone();
+        let handle = tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                let Some(snapshot) = service.torrent.snapshot().await else {
+                    break;
+                };
+                broker.publish(json!({
+                    "event": "flux_torrent_stats",
+                    "torrent": snapshot,
+                }));
+            }
+        });
+        let mut slot = self.stats_task.lock().await;
+        if let Some(previous) = slot.take() {
+            previous.abort();
+        }
+        *slot = Some(handle);
+    }
+
+    async fn stop_stats_loop(&self) {
+        if let Some(handle) = self.stats_task.lock().await.take() {
+            handle.abort();
+        }
+    }
+
+    async fn reset(&self) {
+        let mut session = self.session.lock().await;
+        *session = FluxSession {
+            stage: "home".to_string(),
+            ..Default::default()
+        };
+        self.service.clear_stream_handles().await;
+        self.service.torrent.stop().await;
+        self.stop_stats_loop().await;
+    }
+
+    async fn search(&self, query: String) -> anyhow::Result<()> {
+        if query.trim().is_empty() {
+            anyhow::bail!("la búsqueda está vacía");
+        }
+        {
+            let mut session = self.session.lock().await;
+            session.stage = "search".to_string();
+            session.query = query.clone();
+            session.loading = Some("search".to_string());
+            session.error = None;
+            session.items.clear();
+        }
+        let (items, errors) = addons::search(&self.service, query.trim()).await;
+        let mut session = self.session.lock().await;
+        session.items = items;
+        session.loading = None;
+        session.error = (!errors.is_empty()).then(|| errors.join(" · "));
+        Ok(())
+    }
+
+    async fn open_catalog(&self, args: &Map<String, Value>) -> anyhow::Result<()> {
+        let source_id = args
+            .get("source_id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow::anyhow!("falta source_id"))?;
+        let kind = args
+            .get("type")
+            .or_else(|| args.get("kind"))
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow::anyhow!("falta type"))?;
+        let id = args
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow::anyhow!("falta id"))?;
+        let catalog = self
+            .build_catalogs()
+            .into_iter()
+            .find(|catalog| {
+                catalog.addon_id == source_id && catalog.kind == kind && catalog.id == id
+            })
+            .ok_or_else(|| anyhow::anyhow!("catálogo desconocido"))?;
+        {
+            let mut session = self.session.lock().await;
+            session.stage = "catalog".to_string();
+            session.selected_catalog = Some(catalog.clone());
+            session.loading = Some("catalog".to_string());
+            session.error = None;
+            session.items.clear();
+        }
+        let source = self
+            .service
+            .source(source_id)
+            .ok_or_else(|| anyhow::anyhow!("fuente desconocida"))?;
+        let result = addons::fetch_catalog(&self.service, &source, &catalog, &[]).await;
+        let mut session = self.session.lock().await;
+        session.loading = None;
+        match result {
+            Ok(items) => session.items = items,
+            Err(error) => session.error = Some(error.to_string()),
+        }
+        Ok(())
+    }
+
+    async fn open_meta(&self, args: &Map<String, Value>) -> anyhow::Result<()> {
+        let source_id = args
+            .get("source_id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow::anyhow!("falta source_id"))?;
+        let kind = args
+            .get("type")
+            .or_else(|| args.get("kind"))
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow::anyhow!("falta type"))?;
+        let id = args
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow::anyhow!("falta id"))?;
+        let source = self
+            .service
+            .source(source_id)
+            .ok_or_else(|| anyhow::anyhow!("fuente desconocida"))?;
+        {
+            let mut session = self.session.lock().await;
+            session.stage = "meta".to_string();
+            session.loading = Some("meta".to_string());
+            session.error = None;
+            session.meta = None;
+            session.selected_video = None;
+            session.progress_key = Some(progress_key(source_id, kind, id, id));
+            session.streams.clear();
+            session.subtitles.clear();
+        }
+        let (meta, streams, subtitles) = tokio::join!(
+            addons::fetch_meta(&self.service, &source, kind, id),
+            addons::fetch_streams(&self.service, &source, kind, id),
+            addons::fetch_subtitles(&self.service, &source, kind, id),
+        );
+        let mut session = self.session.lock().await;
+        session.loading = None;
+        let stream_list = streams.unwrap_or_default();
+        let subtitle_list = subtitles.unwrap_or_default();
+        match meta {
+            Ok(meta) => {
+                session.meta = Some(meta);
+                session.streams = stream_list;
+                session.subtitles = subtitle_list;
+            }
+            Err(error) => {
+                session.streams = stream_list;
+                session.subtitles = subtitle_list;
+                session.error = Some(error.to_string());
+            }
+        }
+        Ok(())
+    }
+
+    async fn select_video(&self, args: &Map<String, Value>) -> anyhow::Result<()> {
+        let source_id = args
+            .get("source_id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow::anyhow!("falta source_id"))?;
+        let kind = args
+            .get("type")
+            .or_else(|| args.get("kind"))
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow::anyhow!("falta type"))?;
+        let video_id = args
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow::anyhow!("falta id"))?;
+        let source = self
+            .service
+            .source(source_id)
+            .ok_or_else(|| anyhow::anyhow!("fuente desconocida"))?;
+        {
+            let mut session = self.session.lock().await;
+            session.loading = Some("streams".to_string());
+            session.error = None;
+            session.selected_video = Some(video_id.to_string());
+            let meta_id = session
+                .meta
+                .as_ref()
+                .map(|meta| meta.id.as_str())
+                .unwrap_or(video_id);
+            session.progress_key = Some(progress_key(source_id, kind, meta_id, video_id));
+        }
+        let (streams, subtitles) = tokio::join!(
+            addons::fetch_streams(&self.service, &source, kind, video_id),
+            addons::fetch_subtitles(&self.service, &source, kind, video_id),
+        );
+        let mut session = self.session.lock().await;
+        session.loading = None;
+        match streams {
+            Ok(streams) => session.streams = streams,
+            Err(error) => {
+                session.streams.clear();
+                session.error = Some(error.to_string());
+            }
+        }
+        if let Ok(subtitles) = subtitles {
+            session.subtitles = subtitles;
+        }
+        Ok(())
+    }
+
+    async fn select_stream(&self, args: &Map<String, Value>) -> anyhow::Result<()> {
+        self.stop_stats_loop().await;
+        let index = args
+            .get("index")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| anyhow::anyhow!("falta index"))? as usize;
+        let stream = {
+            let session = self.session.lock().await;
+            session
+                .streams
+                .get(index)
+                .cloned()
+                .ok_or_else(|| anyhow::anyhow!("fuente desconocida"))?
+        };
+        let title = {
+            let session = self.session.lock().await;
+            stream
+                .title
+                .clone()
+                .or(stream.name.clone())
+                .or_else(|| session.meta.as_ref().map(|meta| meta.name.clone()))
+                .unwrap_or_else(|| "Flux".to_string())
+        };
+        match stream.kind.as_str() {
+            "direct" | "hls" => {
+                let url = stream
+                    .url
+                    .clone()
+                    .ok_or_else(|| anyhow::anyhow!("la fuente no tiene URL"))?;
+                let handle = self
+                    .service
+                    .create_stream_handle(url, stream.headers.clone(), stream.kind.clone())
+                    .await;
+                let mut session = self.session.lock().await;
+                session.playback = Some(PlaybackState {
+                    handle,
+                    title,
+                    addon: stream.addon_name.clone(),
+                    kind: stream.kind.clone(),
+                });
+                session.stage = "playing".to_string();
+                session.error = None;
+                Ok(())
+            }
+            "torrent" => {
+                let info_hash = stream
+                    .info_hash
+                    .clone()
+                    .ok_or_else(|| anyhow::anyhow!("la fuente no tiene infoHash"))?;
+                let info = self
+                    .service
+                    .torrent
+                    .activate(&info_hash, stream.file_idx, &stream.sources, &title)
+                    .await?;
+                let handle = self
+                    .service
+                    .create_torrent_handle(info.file_id, info.file_len, info.file_name)
+                    .await;
+                let mut session = self.session.lock().await;
+                session.playback = Some(PlaybackState {
+                    handle,
+                    title,
+                    addon: stream.addon_name.clone(),
+                    kind: stream.kind.clone(),
+                });
+                session.stage = "playing".to_string();
+                session.error = None;
+                drop(session);
+                self.start_stats_loop().await;
+                Ok(())
+            }
+            _ => anyhow::bail!("fuente no soportada"),
+        }
+    }
+
+    async fn play_magnet(&self, args: &Map<String, Value>) -> anyhow::Result<()> {
+        let magnet = args
+            .get("magnet")
+            .and_then(Value::as_str)
+            .or_else(|| args.get("url").and_then(Value::as_str))
+            .ok_or_else(|| anyhow::anyhow!("falta magnet"))?;
+        let title = args
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or("Magnet manual");
+        let info = self
+            .service
+            .torrent
+            .activate_magnet(magnet, None, title)
+            .await?;
+        let key = format!("magnet|{}", info.info_hash);
+        let handle = self
+            .service
+            .create_torrent_handle(info.file_id, info.file_len, info.file_name)
+            .await;
+        let mut session = self.session.lock().await;
+        session.playback = Some(PlaybackState {
+            handle,
+            title: title.to_string(),
+            addon: "Magnet".to_string(),
+            kind: "torrent".to_string(),
+        });
+        session.progress_key = Some(key);
+        session.stage = "playing".to_string();
+        session.error = None;
+        Ok(())
+    }
+
+    async fn progress(&self, args: &Map<String, Value>) -> anyhow::Result<()> {
+        let position = args.get("position").and_then(Value::as_f64).unwrap_or(0.0);
+        let duration = args.get("duration").and_then(Value::as_f64).unwrap_or(0.0);
+        let key = {
+            let session = self.session.lock().await;
+            session.progress_key.clone()
+        };
+        if let Some(key) = key {
+            self.service.save_progress(&key, position, duration).await?;
+        }
+        Ok(())
+    }
+
+    async fn stop(&self) {
+        let mut session = self.session.lock().await;
+        session.playback = None;
+        if session.meta.is_some() {
+            session.stage = "meta".to_string();
+        } else {
+            session.stage = "home".to_string();
+        }
+        self.service.clear_stream_handles().await;
+        self.service.torrent.stop().await;
+        self.stop_stats_loop().await;
+    }
+
+    async fn back(&self) {
+        let mut session = self.session.lock().await;
+        if session.playback.is_some() {
+            session.playback = None;
+            self.service.clear_stream_handles().await;
+            self.service.torrent.stop().await;
+            self.stop_stats_loop().await;
+            session.stage = if session.meta.is_some() {
+                "meta".to_string()
+            } else {
+                "home".to_string()
+            };
+            return;
+        }
+        match session.stage.as_str() {
+            "meta" => {
+                session.stage = "home".to_string();
+                session.meta = None;
+                session.selected_video = None;
+                session.progress_key = None;
+                session.streams.clear();
+                session.subtitles.clear();
+            }
+            "catalog" | "search" => {
+                session.stage = "home".to_string();
+                session.items.clear();
+                session.selected_catalog = None;
+            }
+            _ => {}
         }
     }
 }
@@ -42,38 +468,124 @@ impl Channel for FluxChannel {
 
     async fn open(&self) -> anyhow::Result<()> {
         self.open.store(true, Ordering::SeqCst);
+        self.reset().await;
         Ok(())
     }
 
     async fn close(&self) -> anyhow::Result<()> {
         self.open.store(false, Ordering::SeqCst);
+        self.reset().await;
         Ok(())
     }
 
     async fn state(&self) -> anyhow::Result<Value> {
         let sources = self.service.list();
         let enabled_sources = sources.iter().filter(|source| source.enabled).count();
+        let catalogs = self.build_catalogs();
+        let torrent = self.service.torrent.snapshot().await;
+        let session = self.session.lock().await;
+        let resume_seconds = session
+            .progress_key
+            .as_deref()
+            .and_then(|key| self.service.progress(key))
+            .map(|entry| entry.position)
+            .unwrap_or(0.0);
         Ok(json!({
             "id": "flux",
             "name": "Flux",
             "available": true,
             "open": self.open.load(Ordering::SeqCst),
-            "source_count": sources.len(),
             "sources": sources,
+            "source_count": sources.len(),
             "enabled_sources": enabled_sources,
-            "catalogs": [],
-            "stage": "idle",
-            "selection": null,
-            "playback": null,
-            "torrent": null,
+            "catalogs": catalogs,
+            "stage": session.stage,
+            "query": session.query,
+            "items": session.items,
+            "selected_catalog": session.selected_catalog,
+            "meta": session.meta,
+            "selected_video": session.selected_video,
+            "streams": session.streams,
+            "subtitles": session.subtitles,
+            "selected_subtitle": session.selected_subtitle,
+            "resume_seconds": resume_seconds,
+            "playback": session.playback,
+            "loading": session.loading,
+            "error": session.error,
+            "torrent": torrent,
         }))
     }
 
-    async fn command(&self, command: &str, _args: Map<String, Value>) -> anyhow::Result<()> {
-        match command {
-            "refresh" => Ok(()),
-            "play_magnet" => anyhow::bail!("el motor P2P todavía no está disponible"),
+    async fn command(&self, command: &str, args: Map<String, Value>) -> anyhow::Result<()> {
+        let result = match command {
+            "refresh" => {
+                let mut session = self.session.lock().await;
+                session.error = None;
+                Ok(())
+            }
+            "search" => {
+                let query = args
+                    .get("query")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                self.search(query).await
+            }
+            "open_catalog" => self.open_catalog(&args).await,
+            "open_meta" => self.open_meta(&args).await,
+            "select_video" => self.select_video(&args).await,
+            "select_stream" => self.select_stream(&args).await,
+            "play_magnet" => self.play_magnet(&args).await,
+            "progress" => self.progress(&args).await,
+            "select_subtitle" => {
+                let mut session = self.session.lock().await;
+                session.selected_subtitle = args
+                    .get("index")
+                    .and_then(Value::as_u64)
+                    .map(|index| index as usize);
+                Ok(())
+            }
+            "stop" => {
+                self.stop().await;
+                Ok(())
+            }
+            "back" => {
+                self.back().await;
+                Ok(())
+            }
             _ => Ok(()),
+        };
+        {
+            let session = self.session.lock().await;
+            self.broker.publish(json!({
+                "event": "flux_playback_changed",
+                "stage": session.stage,
+                "playback": session.playback,
+                "error": session.error,
+            }));
         }
+        result
+    }
+
+    async fn subtitle_file(&self, ordinal: usize, _rel: Option<&str>) -> Option<PathBuf> {
+        let subtitle = {
+            let session = self.session.lock().await;
+            session.subtitles.get(ordinal).cloned()?
+        };
+        let text = addons::fetch_text(&self.service, &subtitle.url)
+            .await
+            .ok()?;
+        let vtt = addons::to_webvtt(&text).ok()?;
+        let dir = self.service.data_dir().join("flux-cache").join("subs");
+        tokio::fs::create_dir_all(&dir).await.ok()?;
+        let digest = Sha256::digest(subtitle.url.as_bytes());
+        let id = digest
+            .iter()
+            .take(8)
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        let path = dir.join(format!("{id}-{ordinal}.vtt"));
+        tokio::fs::write(&path, vtt).await.ok()?;
+        Some(path)
     }
 }

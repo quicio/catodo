@@ -200,6 +200,16 @@ export default function App() {
           new CustomEvent("catodo:flux_sources_changed", { detail: event }),
         );
       }
+      if (event.event === "flux_torrent_stats") {
+        window.dispatchEvent(
+          new CustomEvent("catodo:flux_torrent_stats", { detail: event }),
+        );
+      }
+      if (event.event === "flux_playback_changed") {
+        window.dispatchEvent(
+          new CustomEvent("catodo:flux_playback_changed", { detail: event }),
+        );
+      }
       // Wallpapers cambiaron en el backend (descarga de artista terminó, etc.)
       // → NowPlaying re-consulta los wallpapers del artista actual.
       if (event.event === "wallpapers_changed") {

@@ -4,6 +4,8 @@
 //! endpoints; this module only fetches and normalizes their manifest. Resource
 //! requests (catalog/meta/stream/subtitles) land in later slices.
 
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context, Result};
@@ -13,10 +15,15 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tokio::sync::Mutex;
 use url::Url;
+use uuid::Uuid;
 
 use crate::store::Store;
 
+use super::torrent::TorrentEngine;
+
 const SOURCES_STORE: &str = "flux_sources";
+const PROGRESS_STORE: &str = "flux_progress";
+const MAX_PROGRESS: usize = 200;
 const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
 const SUPPORTED_RESOURCES: &[&str] = &["catalog", "meta", "stream", "subtitles"];
 
@@ -94,6 +101,29 @@ pub struct FluxSource {
     pub added_at: i64,
 }
 
+/// Short-lived handle for a playable source. The frontend only sees the token;
+/// the URL and headers stay in the backend.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ProgressEntry {
+    pub position: f64,
+    pub duration: f64,
+    pub watched: bool,
+    pub updated_at: i64,
+}
+
+/// Short-lived handle for a playable source. The frontend only sees the token;
+/// the URL and headers stay in the backend.
+#[derive(Debug, Clone)]
+pub struct StreamHandle {
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub kind: String,
+    pub torrent_file: Option<usize>,
+    pub torrent_len: Option<u64>,
+    pub file_name: Option<String>,
+    created_at: Instant,
+}
+
 #[derive(Debug, Deserialize)]
 struct RawManifest {
     id: String,
@@ -141,10 +171,13 @@ pub struct FluxService {
     store: Store,
     http: reqwest::Client,
     lock: Mutex<()>,
+    handles: Mutex<HashMap<String, StreamHandle>>,
+    pub torrent: Arc<TorrentEngine>,
 }
 
 impl FluxService {
     pub fn new(data_dir: impl Into<std::path::PathBuf>) -> Self {
+        let data_dir = data_dir.into();
         let http = reqwest::Client::builder()
             .user_agent(concat!("Catodo/", env!("CARGO_PKG_VERSION"), " (Flux)"))
             .connect_timeout(Duration::from_secs(5))
@@ -153,10 +186,145 @@ impl FluxService {
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
         Self {
-            store: Store::new(data_dir),
+            store: Store::new(data_dir.clone()),
             http,
             lock: Mutex::new(()),
+            handles: Mutex::new(HashMap::new()),
+            torrent: Arc::new(TorrentEngine::new(data_dir)),
         }
+    }
+
+    pub fn http(&self) -> &reqwest::Client {
+        &self.http
+    }
+
+    pub fn data_dir(&self) -> &std::path::Path {
+        self.store.data_dir()
+    }
+
+    pub fn source(&self, source_id: &str) -> Option<FluxSource> {
+        self.list()
+            .into_iter()
+            .find(|source| source.id == source_id)
+    }
+
+    pub fn enabled_sources(&self) -> Vec<FluxSource> {
+        self.list()
+            .into_iter()
+            .filter(|source| source.enabled)
+            .collect()
+    }
+
+    pub async fn create_stream_handle(
+        &self,
+        url: impl Into<String>,
+        headers: Vec<(String, String)>,
+        kind: impl Into<String>,
+    ) -> String {
+        let token = Uuid::new_v4().simple().to_string();
+        let handle = StreamHandle {
+            url: url.into(),
+            headers,
+            kind: kind.into(),
+            torrent_file: None,
+            torrent_len: None,
+            file_name: None,
+            created_at: Instant::now(),
+        };
+        self.handles.lock().await.insert(token.clone(), handle);
+        token
+    }
+
+    pub async fn create_torrent_handle(
+        &self,
+        file_id: usize,
+        file_len: u64,
+        file_name: String,
+    ) -> String {
+        let token = Uuid::new_v4().simple().to_string();
+        let handle = StreamHandle {
+            url: String::new(),
+            headers: Vec::new(),
+            kind: "torrent".to_string(),
+            torrent_file: Some(file_id),
+            torrent_len: Some(file_len),
+            file_name: Some(file_name),
+            created_at: Instant::now(),
+        };
+        self.handles.lock().await.insert(token.clone(), handle);
+        token
+    }
+
+    pub async fn resolve_stream_handle(&self, token: &str) -> Option<StreamHandle> {
+        let mut handles = self.handles.lock().await;
+        let expired = handles
+            .get(token)
+            .map(|handle| handle.created_at.elapsed() > Duration::from_secs(3600))
+            .unwrap_or(true);
+        if expired {
+            handles.remove(token);
+            return None;
+        }
+        handles.get(token).cloned()
+    }
+
+    pub async fn clear_stream_handles(&self) {
+        self.handles.lock().await.clear();
+    }
+
+    pub fn progress(&self, key: &str) -> Option<ProgressEntry> {
+        self.load_progress().remove(key)
+    }
+
+    pub async fn save_progress(
+        &self,
+        key: &str,
+        position: f64,
+        duration: f64,
+    ) -> anyhow::Result<()> {
+        let _guard = self.lock.lock().await;
+        let mut entries = self.load_progress();
+        let watched = duration > 0.0 && position / duration >= 0.95;
+        entries.insert(
+            key.to_string(),
+            ProgressEntry {
+                position: if watched {
+                    0.0
+                } else {
+                    position.max(0.0).min(duration.max(0.0))
+                },
+                duration: duration.max(0.0),
+                watched,
+                updated_at: now_seconds(),
+            },
+        );
+        if entries.len() > MAX_PROGRESS {
+            let mut ordered: Vec<_> = entries.into_iter().collect();
+            ordered.sort_by_key(|(_, entry)| entry.updated_at);
+            let keep = ordered.split_off(ordered.len() - MAX_PROGRESS);
+            entries = keep.into_iter().collect();
+        }
+        self.store
+            .save(PROGRESS_STORE, &json!({ "entries": entries }))
+            .await
+    }
+
+    fn load_progress(&self) -> HashMap<String, ProgressEntry> {
+        let value = self.store.load(PROGRESS_STORE, json!({ "entries": {} }));
+        value
+            .get("entries")
+            .and_then(Value::as_object)
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter_map(|(key, value)| {
+                        serde_json::from_value::<ProgressEntry>(value.clone())
+                            .ok()
+                            .map(|entry| (key.clone(), entry))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     pub fn list(&self) -> Vec<FluxSource> {

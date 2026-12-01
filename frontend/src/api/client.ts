@@ -168,6 +168,132 @@ export interface FluxSourcesResponse {
   sources: FluxSource[];
 }
 
+export interface FluxCatalogRef {
+  addon_id: string;
+  addon_name: string;
+  type: string;
+  id: string;
+  name: string;
+  extras: string[];
+}
+
+export interface FluxCatalogItem {
+  addon_id: string;
+  addon_name: string;
+  catalog_id: string;
+  type: string;
+  id: string;
+  name: string;
+  poster?: string;
+  background?: string;
+  description?: string;
+  release_info?: string;
+}
+
+export interface FluxVideo {
+  id: string;
+  title?: string;
+  season?: number;
+  episode?: number;
+  thumbnail?: string;
+  overview?: string;
+  released?: string;
+}
+
+export interface FluxMeta {
+  addon_id: string;
+  addon_name: string;
+  type: string;
+  id: string;
+  name: string;
+  poster?: string;
+  background?: string;
+  description?: string;
+  release_info?: string;
+  videos: FluxVideo[];
+}
+
+export interface FluxStream {
+  addon_id: string;
+  addon_name: string;
+  name?: string;
+  title?: string;
+  description?: string;
+  url?: string;
+  info_hash?: string;
+  file_idx?: number;
+  sources: string[];
+  headers: [string, string][];
+  behavior_hints: unknown;
+  kind: "direct" | "hls" | "torrent" | "unsupported";
+}
+
+export interface FluxSubtitle {
+  addon_id: string;
+  addon_name: string;
+  id: string;
+  url: string;
+  lang: string;
+  label: string;
+}
+
+export interface FluxPlayback {
+  handle: string;
+  title: string;
+  addon: string;
+  kind: string;
+}
+
+export interface FluxTorrentState {
+  info_hash: string;
+  file_id: number;
+  file_name: string;
+  file_len: number;
+  title: string;
+  progress: number;
+  stats: {
+    total_bytes?: number;
+    progress_bytes?: number;
+    uploaded_bytes?: number;
+    live?: {
+      download_speed?: { mbps?: number };
+      upload_speed?: { mbps?: number };
+      snapshot?: {
+        peer_stats?: {
+          live?: number;
+          connecting?: number;
+          queued?: number;
+        };
+      };
+    } | null;
+  };
+}
+
+export interface FluxState {
+  id: string;
+  name: string;
+  available: boolean;
+  open: boolean;
+  sources: FluxSource[];
+  source_count: number;
+  enabled_sources: number;
+  catalogs: FluxCatalogRef[];
+  stage: "home" | "catalog" | "search" | "meta" | "playing" | string;
+  query: string;
+  items: FluxCatalogItem[];
+  selected_catalog: FluxCatalogRef | null;
+  meta: FluxMeta | null;
+  selected_video: string | null;
+  streams: FluxStream[];
+  subtitles: FluxSubtitle[];
+  selected_subtitle: number | null;
+  resume_seconds: number;
+  playback: FluxPlayback | null;
+  loading: string | null;
+  error: string | null;
+  torrent: FluxTorrentState | null;
+}
+
 export interface IptvEntry {
   id: string;
   name: string;
@@ -279,6 +405,7 @@ export const api = {
       { method: "POST", body: JSON.stringify({ order }) }
     ),
   fluxSources: () => request<FluxSourcesResponse>("/api/flux/sources"),
+  fluxState: () => request<FluxState>("/api/channels/flux/state"),
   addFluxSource: (url: string) =>
     request<FluxSourcesResponse & { ok: boolean; source: FluxSource }>(
       "/api/flux/sources",

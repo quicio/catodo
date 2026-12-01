@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::ConnectInfo;
-use axum::http::{Request, StatusCode};
+use axum::http::{header, HeaderMap, Request, StatusCode};
 use catodo_server::channels::build_default_channels;
 use catodo_server::config::RuntimeConfig;
 use catodo_server::events::EventBroker;
@@ -1015,4 +1015,227 @@ async fn flux_source_flow_validates_persists_and_tests() {
     assert_eq!(deleted.status(), StatusCode::OK);
     let listed = body_json(get(app, "/api/flux/sources").await).await;
     assert!(listed["sources"].as_array().unwrap().is_empty());
+}
+
+async fn media_handler(headers: HeaderMap) -> axum::response::Response {
+    let full = b"0123456789";
+    if let Some(range) = headers
+        .get(header::RANGE)
+        .and_then(|value| value.to_str().ok())
+    {
+        if range == "bytes=0-4" {
+            return axum::response::Response::builder()
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header(header::CONTENT_TYPE, "video/mp4")
+                .header(header::CONTENT_RANGE, "bytes 0-4/10")
+                .header(header::CONTENT_LENGTH, "5")
+                .header(header::ACCEPT_RANGES, "bytes")
+                .body(Body::from(&full[0..5]))
+                .unwrap();
+        }
+    }
+    axum::response::Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "video/mp4")
+        .header(header::CONTENT_LENGTH, "10")
+        .body(Body::from(full.to_vec()))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn flux_discovers_direct_stream_and_proxies_ranges() {
+    let (app, _) = app().await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let base = format!("http://{address}");
+    let manifest_base = base.clone();
+    let stream_base = base.clone();
+    let subtitles_base = base.clone();
+    let addon = axum::Router::new()
+        .route(
+            "/manifest.json",
+            axum::routing::get(move || {
+                let base = manifest_base.clone();
+                async move {
+                    axum::Json(json!({
+                        "id": "org.catodo.demo",
+                        "name": "Demo Sources",
+                        "version": "1.0.0",
+                        "types": ["movie"],
+                        "resources": ["catalog", "meta", "stream", "subtitles"],
+                        "catalogs": [{
+                            "type": "movie",
+                            "id": "top",
+                            "name": "Top",
+                            "extra": [{"name": "search"}]
+                        }],
+                        "logo": base
+                    }))
+                }
+            }),
+        )
+        .route(
+            "/catalog/movie/top.json",
+            axum::routing::get(|| async {
+                axum::Json(json!({"metas": [{"id": "tt1", "type": "movie", "name": "Uno"}]}))
+            }),
+        )
+        .route(
+            "/catalog/movie/top/search=foo.json",
+            axum::routing::get(|| async {
+                axum::Json(json!({"metas": [{"id": "tt1", "type": "movie", "name": "Uno"}]}))
+            }),
+        )
+        .route(
+            "/meta/movie/tt1.json",
+            axum::routing::get(|| async {
+                axum::Json(json!({"meta": {
+                    "id": "tt1",
+                    "type": "movie",
+                    "name": "Uno",
+                    "description": "Demo",
+                    "videos": [{"id": "tt1", "season": 1, "episode": 1}]
+                }}))
+            }),
+        )
+        .route(
+            "/stream/movie/tt1.json",
+            axum::routing::get(move || {
+                let base = stream_base.clone();
+                async move {
+                    axum::Json(json!({"streams": [{
+                        "url": format!("{base}/media.mp4"),
+                        "title": "Directo"
+                    }]}))
+                }
+            }),
+        )
+        .route(
+            "/subtitles/movie/tt1.json",
+            axum::routing::get(move || {
+                let base = subtitles_base.clone();
+                async move {
+                    axum::Json(json!({"subtitles": [{
+                        "url": format!("{base}/subs.srt"),
+                        "lang": "es"
+                    }]}))
+                }
+            }),
+        )
+        .route(
+            "/subs.srt",
+            axum::routing::get(|| async { "1\n00:00:01,000 --> 00:00:02,000\nHola\n" }),
+        )
+        .route("/media.mp4", axum::routing::get(media_handler));
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, addon).await;
+    });
+
+    let added = post_json(
+        app.clone(),
+        "/api/flux/sources",
+        &format!(r#"{{"url":"{base}/manifest.json"}}"#),
+    )
+    .await;
+    assert_eq!(added.status(), StatusCode::OK);
+    let source_id = body_json(added).await["source"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let catalog = post_json(
+        app.clone(),
+        "/api/channels/flux/command",
+        &json!({"command": "open_catalog", "source_id": source_id, "type": "movie", "id": "top"})
+            .to_string(),
+    )
+    .await;
+    assert_eq!(catalog.status(), StatusCode::OK);
+    let state = body_json(get(app.clone(), "/api/channels/flux/state").await).await;
+    assert_eq!(state["stage"], "catalog");
+    assert_eq!(state["items"][0]["name"], "Uno");
+
+    let search = post_json(
+        app.clone(),
+        "/api/channels/flux/command",
+        &json!({"command": "search", "query": "foo"}).to_string(),
+    )
+    .await;
+    assert_eq!(search.status(), StatusCode::OK);
+    let state = body_json(get(app.clone(), "/api/channels/flux/state").await).await;
+    assert_eq!(state["stage"], "search");
+    assert_eq!(state["items"].as_array().unwrap().len(), 1);
+
+    let meta = post_json(
+        app.clone(),
+        "/api/channels/flux/command",
+        &json!({"command": "open_meta", "source_id": source_id, "type": "movie", "id": "tt1"})
+            .to_string(),
+    )
+    .await;
+    assert_eq!(meta.status(), StatusCode::OK);
+    let state = body_json(get(app.clone(), "/api/channels/flux/state").await).await;
+    assert_eq!(state["stage"], "meta");
+    assert_eq!(state["meta"]["name"], "Uno");
+    assert_eq!(state["streams"].as_array().unwrap().len(), 1);
+    assert_eq!(state["subtitles"].as_array().unwrap().len(), 1);
+
+    let selected = post_json(
+        app.clone(),
+        "/api/channels/flux/command",
+        &json!({"command": "select_stream", "index": 0}).to_string(),
+    )
+    .await;
+    assert_eq!(selected.status(), StatusCode::OK);
+    let state = body_json(get(app.clone(), "/api/channels/flux/state").await).await;
+    assert_eq!(state["stage"], "playing");
+    let handle = state["playback"]["handle"].as_str().unwrap().to_string();
+
+    let stream = app
+        .clone()
+        .oneshot(with_client(
+            Request::builder()
+                .uri(format!("/api/channels/flux/stream?handle={handle}"))
+                .header(header::RANGE, "bytes=0-4")
+                .body(Body::empty())
+                .unwrap(),
+            "127.0.0.1:5000",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(stream.status(), StatusCode::PARTIAL_CONTENT);
+    let bytes = stream.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(&bytes[..], b"01234");
+
+    let progress = post_json(
+        app.clone(),
+        "/api/channels/flux/command",
+        &json!({"command": "progress", "position": 42.0, "duration": 100.0}).to_string(),
+    )
+    .await;
+    assert_eq!(progress.status(), StatusCode::OK);
+    let state = body_json(get(app.clone(), "/api/channels/flux/state").await).await;
+    assert_eq!(state["resume_seconds"], 42.0);
+
+    let watched = post_json(
+        app.clone(),
+        "/api/channels/flux/command",
+        &json!({"command": "progress", "position": 96.0, "duration": 100.0}).to_string(),
+    )
+    .await;
+    assert_eq!(watched.status(), StatusCode::OK);
+    let state = body_json(get(app.clone(), "/api/channels/flux/state").await).await;
+    assert_eq!(state["resume_seconds"], 0.0);
+
+    let subtitles = get(app.clone(), "/api/channels/flux/subtitles?track=0").await;
+    assert_eq!(subtitles.status(), StatusCode::OK);
+    let body = subtitles.into_body().collect().await.unwrap().to_bytes();
+    assert!(String::from_utf8_lossy(&body).starts_with("WEBVTT"));
+
+    let raw = get(
+        app.clone(),
+        "/api/channels/flux/stream?handle=https%3A%2F%2Fevil.example%2Fx.mp4",
+    )
+    .await;
+    assert_eq!(raw.status(), StatusCode::NOT_FOUND);
 }

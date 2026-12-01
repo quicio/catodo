@@ -403,9 +403,8 @@ export default function FluxSettings() {
 
       <div style={{ ...sectionLabel, marginTop: 8 }}>NOTA</div>
       <div style={{ padding: "0 8px", fontSize: 10.5, color: "var(--text-dim)", opacity: 0.75 }}>
-        En este primer corte Flux administra y valida fuentes y guarda los límites del
-        motor. El discovery, la reproducción y el motor P2P se conectan en la próxima
-        etapa.
+        Discovery, reproducción HTTP/HLS/P2P, progreso y métricas ya están conectados.
+        Quedan el upload de `.torrent`, la LRU de caché y la paridad total de eventos.
       </div>
     </div>
   );

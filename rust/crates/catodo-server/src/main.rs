@@ -43,6 +43,13 @@ async fn main() -> anyhow::Result<()> {
     manager.init().await;
 
     let state = ServerState::new(env!("CARGO_PKG_VERSION"), config, broker, manager.clone());
+    let max_peers = state
+        .config
+        .get("flux_max_peers")
+        .await
+        .as_u64()
+        .unwrap_or(60) as usize;
+    state.flux.torrent.set_peer_limit(max_peers);
     catodo_server::plugins::seed_bundled(&state).await;
     catodo_server::mqtt::start(&state).await;
 
