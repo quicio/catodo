@@ -51,6 +51,18 @@ El sistema SHALL permitir que el kiosk funcione sin castLabs (sin DRM). Los cana
 - **WHEN** el launcher usa `npx electron` y el usuario abre el canal TV (Movistar)
 - **THEN** el webview SHALL abrir la URL configurada pero el contenido con DRM SHALL no reproducirse (limitación documentada, fuera del alcance de este change bundlear castLabs en el .app empaquetado).
 
+### Requirement: Compatibilidad de audio Dolby en webviews Linux
+
+En Linux, el shell SHALL reportar E-AC3/AC-3 como no soportados dentro de los webviews (`MediaSource.isTypeSupported`, `HTMLMediaElement.canPlayType` y `navigator.mediaCapabilities.decodingInfo`) para que los servicios DRM elijan una pista AAC decodificable. El parche SHALL aplicarse en `dom-ready` a cada webview de Linux y SHALL ser idempotente.
+
+#### Scenario: Disney+ elige AAC
+- **WHEN** Disney+ ofrece E-AC3 y AAC y el webview corre en Linux
+- **THEN** el player detecta Dolby como no soportado, elige AAC y reproduce sin el error 83.
+
+#### Scenario: Sitio sólo con Dolby
+- **WHEN** un proveedor sólo publica audio E-AC3/AC-3
+- **THEN** el video no tendrá audio; es una limitación del decodificador de Electron en Linux, no del canal.
+
 ### Requirement: Asset URL portable
 
 El script `scripts/install_castlab.sh` SHALL construir la URL del asset de castLabs combinando `https://github.com/castlabs/electron-releases/releases/download/${VERSION}/electron-${VERSION}-${OS_SEGMENT}-${ARCH}.zip`, donde `OS_SEGMENT` es `linux` en Linux y `darwin` en macOS. La versión SHALL seguir resolviéndose vía la API de GitHub Releases (mismo filtro `+wvcus` y exclusión de `-alpha`/`-beta`/`-rc` que ya existe).

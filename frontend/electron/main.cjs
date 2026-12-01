@@ -376,6 +376,48 @@ function patchNavigator(contents) {
   });
 }
 
+/**
+ * Chromium en Linux anuncia EC-3/AC-3 como soportados vía MediaSource, pero el
+ * ffmpeg que trae Electron no incluye decodificador Dolby. Disney+ elige
+ * E-AC3 y falla con "código de error 83". Reportar Dolby como no soportado
+ * hace que el player use la pista AAC, que sí decodifica.
+ */
+function patchDolbyCodecs(contents) {
+  if (process.platform !== "linux") return;
+  contents.on("dom-ready", () => {
+    contents
+      .executeJavaScript(
+        `(() => {
+          if (window.__catodoCodecPatch) return;
+          window.__catodoCodecPatch = true;
+          const isDolby = (value) => /(?:ec-3|eac3|ac-3|ac3)/i.test(String(value || ""));
+          if (window.MediaSource) {
+            const supported = MediaSource.isTypeSupported.bind(MediaSource);
+            MediaSource.isTypeSupported = (type) => (isDolby(type) ? false : supported(type));
+          }
+          if (window.HTMLMediaElement) {
+            const canPlay = HTMLMediaElement.prototype.canPlayType;
+            HTMLMediaElement.prototype.canPlayType = function (type) {
+              if (isDolby(type)) return "";
+              return canPlay.call(this, type);
+            };
+          }
+          if (navigator.mediaCapabilities && typeof navigator.mediaCapabilities.decodingInfo === "function") {
+            const decodingInfo = navigator.mediaCapabilities.decodingInfo.bind(navigator.mediaCapabilities);
+            navigator.mediaCapabilities.decodingInfo = async (config) => {
+              if (isDolby(config && config.audio && config.audio.contentType)) {
+                return { supported: false, smooth: false, powerEfficient: false };
+              }
+              return decodingInfo(config);
+            };
+          }
+        })()`,
+        false,
+      )
+      .catch(() => {});
+  });
+}
+
 function createWindow() {
   const display = screen.getPrimaryDisplay();
   const { width, height } = display.workAreaSize;
@@ -438,6 +480,7 @@ function createWindow() {
   // Los dígitos solo se reenvían cuando el webview NO tiene un campo editable
   // enfocado: así un código/contraseña se puede tipear sin cambiar de canal.
   const forwardKey = (input) => {
+    if (!win || win.isDestroyed()) return;
     const modifiers = [];
     if (input.control) modifiers.push("control");
     if (input.alt) modifiers.push("alt");
@@ -480,6 +523,35 @@ function createWindow() {
             /^([a-zA-Z0-9]|F([1-9]|1[0-2]))$/i.test(input.key));
         const digit =
           /^[0-9]$/.test(input.key) || /^Digit[0-9]$/.test(code);
+        const shiftC =
+          input.shift &&
+          !input.alt &&
+          !input.control &&
+          !input.meta &&
+          !input.isAutoRepeat &&
+          String(input.key).toLowerCase() === "c" &&
+          (code === "KeyC" || !code);
+        if (shiftC) {
+          // No hacemos preventDefault: si el foco está en un input del guest,
+          // la C debe escribirse normalmente. Reenviamos sólo si ninguna
+          // ventana (incluidos iframes) tiene un campo editable enfocado.
+          const editableCheck = `(() => {
+            const el = document.activeElement;
+            if (!el) return false;
+            if (el.isContentEditable || el.tagName === "TEXTAREA") return true;
+            if (el.tagName === "INPUT") {
+              return !["range", "checkbox", "radio", "button", "submit", "reset"].includes(el.type);
+            }
+            return false;
+          })()`;
+          contents
+            .executeJavaScript(editableCheck, false)
+            .then((editable) => {
+              if (!editable) forwardKey(input);
+            })
+            .catch(() => {});
+          return;
+        }
         if (input.key === "F11" || input.key === "Escape" || input.key === "Tab") {
           event.preventDefault();
           forwardKey(input);
@@ -554,6 +626,7 @@ function createWindow() {
         if (!/^https?:/i.test(url)) event.preventDefault();
       });
       forwardKeys(contents);
+      patchDolbyCodecs(contents);
       // Marcar la última interacción (mouse/teclado/touch) dentro del guest para
       // que el poller de actividad detecte uso del canal web.
       const trackInput = () => {

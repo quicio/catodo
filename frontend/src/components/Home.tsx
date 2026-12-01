@@ -72,7 +72,7 @@ export default function Home({
 
       {/* Hint inferior (parte del contenedor root para preservar el layout actual) */}
       <div className="home-hint">
-        TAB MENÚ · {jumpCombo} + N · C AJUSTES
+        TAB MENÚ · {jumpCombo} + N · SHIFT+C AJUSTES
       </div>
 
 {overlayComponents.map((c) => (

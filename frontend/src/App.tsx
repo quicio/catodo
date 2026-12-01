@@ -478,12 +478,29 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (
+      const typing =
         target &&
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
-          target.isContentEditable)
-      ) {
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      const rangeTarget =
+        target?.tagName === "INPUT" && (target as HTMLInputElement).type === "range";
+      const shiftCSettings =
+        e.shiftKey &&
+        !e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        (e.code === "KeyC" || e.key.toLowerCase() === "c") &&
+        !!stateRef.current.current_channel_id;
+      // Shift+C abre Ajustes desde un canal. Se permite incluso con el slider
+      // de volumen enfocado (es un <input type=range>, no escritura).
+      if (shiftCSettings && (!typing || rangeTarget)) {
+        e.preventDefault();
+        runShortcut({ combo: "Shift+C", action: "settings" });
+        return;
+      }
+      if (typing) {
         return;
       }
       if (
@@ -739,7 +756,12 @@ export default function App() {
         );
       })}
       {current && current.type !== "web" && (
-        <ChannelView current={current} volume={state.volume} state={state} />
+        <ChannelView
+          current={current}
+          volume={state.volume}
+          state={state}
+          onHome={goHome}
+        />
       )}
       {!current && (
         <Home

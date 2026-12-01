@@ -226,20 +226,26 @@ export function useHomeState(state: AppState): SharedHomeState {
     return () => window.removeEventListener("catodo:open-settings", openSettings);
   }, []);
 
-  // Atajos de teclado: `c` (o `C`) toggle config, `Esc` la cierra.
-  // Ignora cuando el foco está en un input/textarea/contenteditable para no
-  // pisar escritura normal.
+  // Atajo de teclado: `Shift+C` toggle config, `Esc` la cierra.
+  // Ignora inputs de texto para no pisar escritura; los sliders/checkbox no
+  // bloquean el atajo.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) {
-        return;
-      }
+      const typing =
+        t &&
+        (t.tagName === "TEXTAREA" ||
+          t.isContentEditable ||
+          (t.tagName === "INPUT" &&
+            !["range", "checkbox", "radio", "button", "submit", "reset"].includes(
+              (t as HTMLInputElement).type,
+            )));
+      if (typing) return;
       if (e.key === "Escape" && showConfig) {
         e.preventDefault();
         setShowConfig(false);
-      } else if (e.key === "c" || e.key === "C") {
+      } else if (e.shiftKey && (e.code === "KeyC" || e.key.toLowerCase() === "c")) {
         e.preventDefault();
         setShowConfig((s) => !s);
       }

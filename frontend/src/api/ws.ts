@@ -101,7 +101,10 @@ export function applyEvent(state: AppState, event: { event: string; [k: string]:
       };
     }
     case "channel_changed":
-      return { ...state, current_channel_id: String(event.channel_id ?? null) };
+      return {
+        ...state,
+        current_channel_id: event.channel_id ? String(event.channel_id) : null,
+      };
     case "channel_closed":
       if (state.current_channel_id === event.channel_id) {
         return { ...state, current_channel_id: null };

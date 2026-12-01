@@ -35,12 +35,22 @@ The UI SHALL show a channel bar at the bottom listing all channels.
 
 ### Requirement: Hotkeys
 
-The Electron app SHALL bind keyboard shortcuts `1`–`6` for switching channels. Hotkeys that exceed the registered channel count SHALL have no effect. Webview key events SHALL be forwarded to the main window so shortcuts work while webviews are focused.
+The Electron app SHALL bind `Tab` for the channel menu, `Alt+C` followed by digits for direct channel jumps, `Shift+C` to open/close Ajustes from the Home or any channel, volume keys (`+`/`-`/arrows outside IPTV), `F11` for fullscreen and `Esc` to leave fullscreen or return Home. Webview key events for these shortcuts SHALL be forwarded to the main window so they work while a webview is focused; `Shift+C` SHALL NOT be forwarded when an editable field has focus.
 
-#### Scenario: Hotkey switch
+#### Scenario: Direct channel jump
 
-- **WHEN** the user presses `2` while the app is focused (including inside a webview)
-- **THEN** the system opens channel 2 (YouTube) and the UI reflects the change.
+- **WHEN** the user presses `Alt+C`, `1`, `1` while the app is focused (including inside a webview)
+- **THEN** the system opens channel 11 and the UI reflects the change.
+
+#### Scenario: Settings from a webview
+
+- **WHEN** the user presses `Shift+C` with a web channel focused and no editable field active
+- **THEN** the app returns to Home and opens Ajustes.
+
+#### Scenario: Typing Shift+C in a search box
+
+- **WHEN** the user presses `Shift+C` while an input/textarea/contenteditable inside a webview has focus
+- **THEN** the key is typed into the field and Ajustes does not open.
 
 ### Requirement: Gamepad navigation
 
