@@ -2,7 +2,9 @@
 
 ## Purpose
 TBD - created by archiving change initial-mvp. Update Purpose after archive.
+
 ## Requirements
+
 ### Requirement: Fullscreen kiosk window
 
 The Electron window SHALL be created in fullscreen kiosk mode (frameless, `frame: false`, `kiosk: true`) with `webviewTag: true` enabled for in-app webviews (YouTube, TV).
@@ -20,47 +22,6 @@ The UI SHALL show the current channel's view fullscreen via React components ren
 
 - **WHEN** the channel changes (via API or hotkey)
 - **THEN** the UI SHALL switch to the new channel's view within 200ms.
-
-### Requirement: Channel bar
-
-The UI SHALL show a channel bar at the bottom listing all channels.
-
-#### Scenario: Channel bar visibility
-
-- **WHEN** the mouse has not moved for 8 seconds
-- **THEN** the channel bar SHALL auto-hide.
-
-- **WHEN** the mouse moves, clicks, types, or touches
-- **THEN** the channel bar SHALL show.
-
-### Requirement: Hotkeys
-
-The Electron app SHALL bind `Tab` for the channel menu, `Alt+C` followed by digits for direct channel jumps, `Shift+C` to open/close Ajustes from the Home or any channel, `Ctrl/Cmd+Shift+H` to send the window to the background or restore it, volume keys (`+`/`-`/arrows outside IPTV), `F11` for fullscreen and `Esc` to close Ajustes, leave fullscreen or return Home. Ajustes SHALL open as a drawer over the current channel without stopping or unmounting it. Webview key events for these shortcuts SHALL be forwarded to the main window so they work while a webview is focused; `Shift+C` SHALL NOT be forwarded when an editable field has focus.
-
-#### Scenario: Direct channel jump
-
-- **WHEN** the user presses `Alt+C`, `1`, `1` while the app is focused (including inside a webview)
-- **THEN** the system opens channel 11 and the UI reflects the change.
-
-#### Scenario: Settings over a channel
-
-- **WHEN** the user presses `Shift+C` while a media channel is playing and no editable field is active
-- **THEN** Ajustes slides in over the player, the video keeps playing behind it, and closing Ajustes returns to the same channel without losing progress.
-
-#### Scenario: Settings from a webview
-
-- **WHEN** the user presses `Shift+C` with a web channel focused and no editable field active
-- **THEN** the app opens Ajustes over the current channel without leaving it.
-
-#### Scenario: Escape with settings open
-
-- **WHEN** the user presses `Esc` while Ajustes is open
-- **THEN** only Ajustes closes and the current channel stays active.
-
-#### Scenario: Typing Shift+C in a search box
-
-- **WHEN** the user presses `Shift+C` while an input/textarea/contenteditable inside a webview has focus
-- **THEN** the key is typed into the field and Ajustes does not open.
 
 ### Requirement: Background window
 
@@ -303,3 +264,246 @@ Kiosk components SHALL consume theme variables for color, font family, corner ra
 - **WHEN** any built-in theme is active
 - **THEN** primary text, accents and channel colors render with adequate contrast on every channel view.
 
+### Requirement: Pestaña Canales en Ajustes
+
+El panel de Ajustes SHALL incluir una pestaña "Canales" con los canales instalados y el catálogo de canales disponibles.
+
+#### Scenario: Lista de instalados
+
+- **WHEN** el usuario abre la pestaña Canales
+- **THEN** ve cada canal instalado con nombre, origen, versión y estado (habilitado/deshabilitado)
+
+#### Scenario: Acciones de plugin
+
+- **WHEN** el canal es de plugin
+- **THEN** la fila ofrece habilitar/deshabilitar, desinstalar (si no es bundled) y editar su URL cuando es web
+
+#### Scenario: Catálogo disponible
+
+- **WHEN** el repo tiene canales no instalados
+- **THEN** la pestaña los lista con un botón Instalar y, al instalarlos, pasan a la lista de instalados sin recargar la app
+
+#### Scenario: Canales nativos
+
+- **WHEN** el canal es nativo (Spotify, Anime, Arcade, IPTV)
+- **THEN** se muestra sin acciones de instalar/desinstalar y expone sus ajustes aplicables, como la playlist IPTV
+
+#### Scenario: Aviso de DRM
+
+- **WHEN** un canal declara que requiere Widevine
+- **THEN** la UI muestra un aviso de que la reproducción depende del soporte DRM del runtime y del proveedor
+
+### Requirement: Orden de canales desde la UI
+
+La pestaña Canales SHALL permitir reordenar los canales y reflejar el nuevo orden en la barra y los hotkeys.
+
+#### Scenario: Reordenar
+
+- **WHEN** el usuario cambia el orden de un canal
+- **THEN** se persiste el override y la barra de canales y los hotkeys se actualizan sin reiniciar
+
+#### Scenario: Restaurar orden del manifest
+
+- **WHEN** el usuario quita el override de orden
+- **THEN** el canal vuelve a la posición declarada en su manifest
+
+### Requirement: Refresco por eventos de plugins
+
+La UI SHALL reconciliar canales y catálogo al recibir eventos de cambio de plugins o de estado, sin polling ni recarga manual.
+
+#### Scenario: Cambio desde otro cliente
+
+- **WHEN** otro cliente instala, habilita, deshabilita o desinstala un canal
+- **THEN** la pestaña Canales, el Home y la barra reflejan el cambio por evento
+
+#### Scenario: Error de acción
+
+- **WHEN** una acción de instalar, desinstalar o cambiar URL falla
+- **THEN** la UI muestra el mensaje del backend y conserva el estado anterior
+
+### Requirement: Hotkeys acordes al orden vigente
+
+El kiosk SHALL mapear los hotkeys `1`–`6` a los seis primeros canales del orden vigente y SHALL NOT abrir canales inexistentes.
+
+#### Scenario: Canal reordenado
+
+- **WHEN** un canal pasa a la primera posición
+- **THEN** el hotkey `1` abre ese canal
+
+#### Scenario: Menos de seis canales
+
+- **WHEN** hay menos de seis canales disponibles
+- **THEN** los hotkeys sin canal asociado no tienen efecto
+
+### Requirement: Sección Emisión en Ajustes
+
+Ajustes SHALL incluir una sección Emisión para listar, crear, editar y borrar canales de emisión con nombre, carpeta, modo (`series`/`videos`), icono, color y orden.
+
+#### Scenario: Listar canales de emisión
+
+- **WHEN** el operador abre Ajustes → Emisión
+- **THEN** ve cada biblioteca con nombre, carpeta, modo y acciones de editar/borrar
+
+#### Scenario: Crear un canal
+
+- **WHEN** completa nombre, carpeta y modo y guarda
+- **THEN** el canal aparece en Ajustes, Home y barra sin recargar la app
+
+#### Scenario: Editar un canal
+
+- **WHEN** cambia nombre, carpeta, modo, icono, color u orden
+- **THEN** el canal refleja los cambios en caliente
+
+#### Scenario: Borrar un canal
+
+- **WHEN** borra una biblioteca desde la UI
+- **THEN** el canal desaparece y, si era el actual, la UI vuelve al Home
+
+#### Scenario: Campos inválidos o ruta inaccesible
+
+- **WHEN** falta la carpeta o el backend rechaza la operación
+- **THEN** la UI muestra el error y conserva el estado anterior
+
+#### Scenario: Sin canales de emisión
+
+- **WHEN** no hay bibliotecas configuradas
+- **THEN** la sección muestra un estado vacío con la acción de crear el primero
+
+### Requirement: Metadatos del canal en Home y barra
+
+Home y la barra SHALL usar el nombre, icono y color declarados por cada canal de emisión, con fallback genérico si faltan.
+
+#### Scenario: Icono y color personalizados
+
+- **WHEN** un canal de emisión declara `icon` y `color`
+- **THEN** su tarjeta y su pill usan esos valores
+
+#### Scenario: Sin metadatos
+
+- **WHEN** el canal no declara icono o color
+- **THEN** se usa el fallback de medios (clapperboard) sin romper el layout
+
+#### Scenario: Sin Anime hardcodeado
+
+- **WHEN** no existe un canal de emisión Anime
+- **THEN** Home no reserva ni muestra una tarjeta Anime
+
+### Requirement: Channel menu
+
+La UI SHALL ofrecer un menú vertical de canales que se abre y cierra con `Tab`, y SHALL NOT mostrarse automáticamente por movimiento de mouse, teclas o touch.
+
+#### Scenario: Abrir con Tab
+
+- **WHEN** el usuario presiona `Tab` en el kiosko
+- **THEN** aparece el menú vertical con todos los canales y el actual marcado
+
+#### Scenario: Cerrar sin elegir
+
+- **WHEN** el menú está abierto y se presiona `Tab`, `Esc` o se hace click fuera
+- **THEN** el menú se cierra y el canal actual no cambia
+
+#### Scenario: Elegir un canal
+
+- **WHEN** el usuario elige un canal con click, ↑/↓ + Enter o D-pad + A
+- **THEN** el canal se abre, el menú se cierra y el OSD muestra el número nuevo
+
+#### Scenario: No interferir con el canal
+
+- **WHEN** el menú está cerrado
+- **THEN** no hay ningún overlay de canales sobre el contenido y los inputs van al canal
+
+#### Scenario: Legibilidad
+
+- **WHEN** el menú está abierto
+- **THEN** cada canal muestra número, icono y nombre con contraste de texto normal, no pills translúcidas diminutas
+
+### Requirement: Webview en segundo plano silenciado
+
+Un canal web que deja de estar activo SHALL quedar muteado y con su media
+pausado, incluso si el player vive en iframes, para no mezclar audio con el
+canal actual.
+
+#### Scenario: Cambiar desde un canal web
+
+- **WHEN** el usuario cambia de un canal web a otro canal
+- **THEN** el webview anterior se mutea y su video/audio se pausa
+
+#### Scenario: Volver al canal web
+
+- **WHEN** el usuario vuelve al canal web
+- **THEN** el webview se desmutea pero permanece pausado hasta que el usuario lo reproduzca
+
+#### Scenario: Autoplay tardío
+
+- **WHEN** un webview inactivo termina de cargar y el player intenta autoplay
+- **THEN** sigue muteado y se vuelve a pausar
+
+#### Scenario: Ir al Home
+
+- **WHEN** el usuario vuelve al Home
+- **THEN** todos los webviews quedan muteados y pausados
+
+### Requirement: Salto de canal por combinación y número
+
+El kiosko SHALL permitir abrir un canal por su número usando una combinación
+configurable (default `Alt+C`) seguida de uno o más dígitos.
+
+#### Scenario: Canal de un dígito
+
+- **WHEN** el usuario presiona `Alt+C` y luego `3`
+- **THEN** el canal 3 se abre y el HUD muestra el número ingresado
+
+#### Scenario: Canal de varios dígitos
+
+- **WHEN** el usuario presiona `Alt+C`, `1`, `1` y espera o presiona Enter
+- **THEN** se abre el canal 11 sin cambiar la UI del webview
+
+#### Scenario: Canal inexistente
+
+- **WHEN** el número ingresado supera la cantidad de canales
+- **THEN** no se cambia de canal y el HUD se cierra
+
+#### Scenario: Cancelar
+
+- **WHEN** el usuario presiona Escape durante el ingreso
+- **THEN** se cancela el salto y no se abre ningún canal
+
+#### Scenario: Dígitos sin prefijo
+
+- **WHEN** el usuario presiona un número sin haber activado el prefijo
+- **THEN** no se cambia de canal y la tecla llega normalmente al canal o webview
+
+### Requirement: Atajos personalizados
+
+Ajustes SHALL incluir una pestaña Atajos para cambiar el prefijo del salto y
+crear, editar y borrar combos personalizados.
+
+#### Scenario: Cambiar el prefijo del salto
+
+- **WHEN** el usuario captura una combinación nueva con Alt
+- **THEN** se persiste en `channel_jump_combo` y se aplica sin reiniciar
+
+#### Scenario: Crear un atajo de canal
+
+- **WHEN** el usuario elige un canal y captura `Alt+P`
+- **THEN** `Alt+P` abre ese canal y el atajo queda listado
+
+#### Scenario: Atajo de menú o Ajustes
+
+- **WHEN** el usuario asigna un combo a “menú de canales” o “Ajustes”
+- **THEN** el combo abre el menú o navega al Home con Ajustes abierto
+
+#### Scenario: Borrar un atajo
+
+- **WHEN** el usuario borra un atajo personalizado
+- **THEN** el combo deja de responder y se quita de `shortcuts`
+
+#### Scenario: Conflicto o combo inválido
+
+- **WHEN** el combo no incluye Alt, está duplicado o usa una tecla reservada
+- **THEN** la UI muestra el error y no lo guarda
+
+#### Scenario: Webview enfocado
+
+- **WHEN** el foco está dentro de un webview y se presiona un atajo con Alt
+- **THEN** el kiosko lo recibe y el webview no cambia su foco ni su UI

@@ -1,13 +1,13 @@
 ---
 id: docs-index
 status: vigente
-version: 1.0.0
-updated: 2026-11-10
+version: 1.1.0
+updated: 2026-12-03
 ---
 
 # Documentación
 
-Cátodo ya tiene su sistema de specs: **`openspec/`** (schema `spec-driven`, 34
+Cátodo ya tiene su sistema de specs: **`openspec/`** (schema `spec-driven`, 36
 capacidades y 6 changes activos). Este directorio es el **envoltorio**: cómo
 entrar, qué está medido, qué decisiones están cerradas. No duplica specs.
 
@@ -30,21 +30,20 @@ Capacidades en `openspec/specs/<capacidad>/spec.md`:
 ```
 anime-channel          appearance           arcade-boxart        arcade-cartridge-ux
 arcade-launcher        backend-api          channel-capabilities channel-system
-cross-platform-runtime event-system         frontend-kiosk       home-layout
-home-layouts           idle-screensaver     installation         kiosk-drm-engine
-lyrics                 media-persistence    mqtt-home-automation per-channel-volume
-plugin-system          remote-control       remote-keyboard      resume-session
-runtime-config         screen-casting       spotify-channel      systemd-integration
-testing-tooling        tv-channel           voice-control        volume-control
-wallpapers             youtube-channel
+cross-platform-runtime emission-channels    event-system         frontend-kiosk
+home-layout            home-layouts         idle-screensaver     installation
+iptv-channel           kiosk-drm-engine     lyrics               media-persistence
+mqtt-home-automation   per-channel-volume   plugin-system        remote-control
+remote-keyboard        resume-session       runtime-config       screen-casting
+spotify-channel        systemd-integration  testing-tooling      tv-channel
+voice-control          volume-control       wallpapers           youtube-channel
 ```
 
 Changes activos en `openspec/changes/`:
 
 ```
 add-system-tray-client   arcade-libretro-host   flux-channel
-iptv-channel             m1-release-and-rust-foundation   packaged-widevine
-public-domain-tunnel
+m1-release-and-rust-foundation   packaged-widevine   public-domain-tunnel
 ```
 
 Para trabajar en una capacidad: leer su `spec.md`, y si el trabajo es grande

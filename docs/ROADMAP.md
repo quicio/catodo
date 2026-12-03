@@ -1,8 +1,8 @@
 ---
 id: roadmap
 status: vigente
-version: 2.1.0
-updated: 2026-11-12
+version: 2.2.0
+updated: 2026-12-03
 ---
 
 # Roadmap — Cátodo
@@ -25,21 +25,27 @@ milestones y el criterio de salida de cada uno.
 
 | Prioridad | Tema | Detalle |
 |---|---|---|
-| 1 | Validación Linux | `install-local.sh --check`, idempotencia con systemd y AppImage (con Widevine) en una máquina limpia |
-| 2 | Canal IPTV | Implementado en Rust (parser, zapping, proxy ffmpeg); falta validarlo con una playlist real |
-| 3 | Releases sin pasos manuales | Resuelto con `secrets.RELEASE_PAT` + release draft atómico (ADR-0013): el tag dispara `release.yml`, que sube los assets y publica al final |
-| 4 | Notarización Apple / auto-update | Requiere Developer ID; hoy se compensa con el `xattr` del cask |
-| 5 | VMP de producción (EVS) | La firma de ECS es de desarrollo; sólo hace falta si un proveedor la rechaza |
+| 1 | Validación Linux | `install.sh`, idempotencia con systemd y AppImage (con Widevine) en una máquina limpia |
+| 2 | Canal IPTV | Implementado en Rust (parser, zapping, proxy ffmpeg, health checks); falta validarlo con una playlist real |
+| 3 | Flux | Funcional (catálogos, HLS/P2P, remux, progreso); falta el chrome compartido (6.7) y validar fuentes reales |
+| 4 | Releases sin pasos manuales | Resuelto con `secrets.RELEASE_PAT` + release draft atómico (ADR-0013): el tag dispara `release.yml`, que sube los assets y publica al final |
+| 5 | Notarización Apple / auto-update | Requiere Developer ID; hoy se compensa con el `xattr` del cask |
+| 6 | VMP de producción (EVS) | La firma de ECS es de desarrollo; sólo hace falta si un proveedor la rechaza |
 
 ## Changes abiertos
 
 | change | estado | qué falta |
 |---|---|---|
+| `flux-channel` | 52/53 | 6.7: extraer `PlayerChrome`/skins de Media y reusarlo en Flux |
+| `arcade-libretro-host` | 22/29 | savestates UI, test real SNES/GB, fps/CPU, sincronía A/V fina |
 | `m1-release-and-rust-foundation` | 56/65 | validaciones externas en Linux y cierre (`9.7`) |
 | `public-domain-tunnel` | 61/64 | pruebas manuales con Cloudflare real, PWA installable y VM limpia |
 | `packaged-widevine` | 11/14 | reproducir un canal DRM real con cuenta y validar el AppImage en Linux |
-| `iptv-channel` | 13/15 | validar con una playlist real de canales libres |
-| `add-system-tray-client` | tareas 100% | el tray no se empaqueta ni se distribuye: decidir integrarlo al pipeline o descartar el change |
+| `add-system-tray-client` | 38/38 (stale) | el tray no se compila ni empaqueta; decidir integrarlo o archivar |
+
+Changes archivados el 2026-12-03 (specs sincronizadas):
+`channel-catalog-and-config`, `emission-channels`, `channel-menu`,
+`webview-background-audio`, `custom-shortcuts` e `iptv-channel`.
 
 Changes archivados el 2026-11-12 (specs sincronizadas): `spotify-on-macos`,
 `replicable-installation-and-config`, `arcade-cartridge-ux` y
@@ -47,12 +53,12 @@ Changes archivados el 2026-11-12 (specs sincronizadas): `spotify-on-macos`,
 
 ## Orden de ataque
 
-1. **Validación Linux**: `install-local.sh`, systemd y AppImage (con Widevine) en limpio.
-2. **IPTV** en Rust: parser M3U, proxy `ffmpeg` y vista con zapping.
-3. **Releases automáticos** (PAT o `workflow_run`) y notarización cuando haya
-   Apple Developer ID.
-4. **Cerrar `packaged-widevine`**: reproducir un canal DRM real con cuenta.
-5. **Decisión del tray client**: integrar y empaquetar, o archivar el change como
+1. **Validación Linux**: `install.sh`, systemd y AppImage (con Widevine) en limpio.
+2. **Cerrar Flux**: extraer el chrome compartido (6.7) y validar con fuentes reales.
+3. **Arcade**: savestates, test real SNES/GB y medición de fps/CPU.
+4. **Decisión del tray client**: integrar y empaquetar, o archivar el change como
    descartado.
+5. **Notarización** cuando haya Apple Developer ID y firma VMP si un proveedor
+   la exige.
 
 Regla: **una change de openspec, un milestone, un commit lógico**.

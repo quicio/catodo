@@ -1,8 +1,8 @@
 ---
 id: handoff
 status: vigente
-version: 2.0.0
-updated: 2026-11-14
+version: 2.1.0
+updated: 2026-12-03
 ---
 
 # Handoff — Cátodo
@@ -17,19 +17,25 @@ estático; frontend React; shell Electron en kiosko fullscreen. Cada app es un
 En esta máquina (macOS arm64) se desarrolla el target Linux (`systemd/`,
 `install-local.sh`, AppImage). No queda backend Python.
 
-## Estado medido (2026-11-14)
+## Estado medido (2026-12-03)
 
 | métrica | valor | comando |
 |---|---|---|
-| tests Rust | **54 pasan, 0 fallan** | `cd rust && cargo test --workspace` |
+| tests Rust | **128 pasan, 0 fallan** | `cd rust && cargo test --workspace` |
 | quality gate completo | **verde** | `./scripts/check.sh` |
 | typecheck frontend | limpio | `npm run typecheck` |
-| workspace Rust | 3 crates, 35 archivos `.rs`, 10.106 líneas | `find rust/crates -name '*.rs' \| xargs cat \| wc -l` |
-| frontend | 44 archivos `.ts/.tsx`, 8.888 líneas | `find frontend/src …` |
-| specs | 34 capacidades en `openspec/specs/` | `ls openspec/specs` |
+| workspace Rust | 3 crates, 43 archivos `.rs`, 19.724 líneas | `find rust/crates -name '*.rs' \| xargs cat \| wc -l` |
+| frontend | 56 archivos `.ts/.tsx`, 17.546 líneas | `find frontend/src …` |
+| specs | 36 capacidades en `openspec/specs/` | `ls openspec/specs` |
 | changes activos | 6 en `openspec/changes/` | `ls openspec/changes \| grep -v archive` |
-| versión | `0.12.0` | `cat VERSION` |
+| versión | `0.20.0` | `cat VERSION` |
 | rama | `main`, al día con `origin/main` | `git log --oneline` |
+
+Los changes `channel-catalog-and-config`, `emission-channels`, `channel-menu`,
+`webview-background-audio`, `custom-shortcuts` e `iptv-channel` se archivaron el
+2026-12-03 y sus specs se sincronizaron a `openspec/specs/`. Quedan abiertos
+`flux-channel`, `arcade-libretro-host`, `m1-release-and-rust-foundation`,
+`packaged-widevine`, `public-domain-tunnel` y `add-system-tray-client`.
 
 ### Backend Rust y retiro de Python
 
@@ -69,6 +75,25 @@ En esta máquina (macOS arm64) se desarrolla el target Linux (`systemd/`,
   remuxea a MP4 con caché, ofrece selector de audio por pista (persistido por
   canal) y subtítulos de texto convertidos a WebVTT; el progreso se guarda
   también al cambiar de canal.
+- IPTV: canal nativo `iptv` que parsea playlists M3U/M3U8, resuelve logos y
+  grupos, valida streams con `ffprobe` (on-demand y en segundo plano), oculta
+  caídos por defecto y proxya la reproducción con `ffmpeg`. La playlist y el
+  estado de salud se administran desde Ajustes → IPTV; falta validarlo con una
+  playlist real de canales libres.
+- Wallpapers: biblioteca local con importación, categorías, mezclas de fondos,
+  miniaturas y rotación sin decodificar imágenes completas en cada render.
+  Se administra desde Ajustes → Fondo y persiste en el data dir.
+- Skins y chrome: Media y Flux comparten `catodo:media-skin:v2`; el reproductor
+  tiene panel lateral, selector de skins y marcos CRT configurables para Arcade.
+- Kiosko: `Shift+C` abre Ajustes como drawer sobre cualquier canal sin
+  desmontarlo; los webviews siguen sonando en segundo plano; la ventana se
+  puede enviar a segundo plano y restaurar desde el remoto/Ajustes. El menú de
+  canales pagina la grilla de a 3 filas y se adapta al tamaño de ventana.
+- Release 0.13.0–0.20.0: instalador de un comando (`install.sh`) y menú que
+  apunta siempre a la build nueva, landing en GitHub Pages, icono e identidad
+  del lanzador, `release.yml` atómico desde un draft, auto-merge del PR de
+  release cuando CI pasa, y CI que salta frontend/Rust en PRs de release para
+  no gastar runners macOS.
 - Flux (primer corte): canal nativo `flux` (tipo `flux`) registrado en
   `build_default_channels`, con vista propia, onboarding, catálogos, búsqueda,
   fichas, episodios, subtítulos y reproducción directa HTTP, HLS o P2P. Las
@@ -102,7 +127,7 @@ En esta máquina (macOS arm64) se desarrolla el target Linux (`systemd/`,
   decodificador Dolby y Disney+ fallaba con error 83 al elegir E-AC3; así usa
   AAC. Sitios que sólo ofrezcan Dolby quedan sin audio.
 
-Los releases hasta `v0.12.0` están publicados con artefactos macOS (versionado +
+Los releases hasta `v0.20.0` están publicados con artefactos macOS (versionado +
 alias estable `Catodo-mac-arm64.zip`), Linux (AppImage, deb, rpm,
 `pkg.tar.zst`, source tarball) y `SHA256SUMS`. `brew install --cask
 quicio/tap/catodo` se verificó en macOS arm64. Los artefactos incluyen Electron
@@ -114,7 +139,9 @@ publicar no requiere tocar GitHub (para frenarlo, se quita el label
 `autorelease: pending`).
 
 Pendiente de validación externa (no bloquea el código): probar el one-liner
-(`install.sh`) en un Linux limpio y en macOS sin Homebrew.
+(`install.sh`) en un Linux limpio y en macOS sin Homebrew; validar IPTV con una
+playlist real; reproducir un canal DRM con cuenta real; y decidir si el tray
+client (`clients/tray/`) se integra al pipeline o se archiva.
 
 ## Instalación en un clone nuevo
 
@@ -230,7 +257,9 @@ navegador o Electron. Documentar cualquier atajo nuevo acá.
 | auto-merge del release | `release-automerge.yml` con `RELEASE_PAT` tras `ci` verde | sin PAT no mergea; `GITHUB_TOKEN` no dispararía release-please |
 | publish con `--clobber` | si el job falla a mitad quedan assets faltando | desde el fix sólo se suben archivos |
 | salida del kiosko | `⌘⇧Q` con confirmación + botón en Ajustes | no romper esos dos caminos |
-| tray client | `clients/tray/` (Tauri) no se compila ni distribuye | integrarlo al pipeline o archivar el change |
+| tray client | `clients/tray/` (Tauri) no se compila ni distribuye; las 38 tareas marcadas son stale (hablan de `backend/catodo/modes.py`) | integrarlo al pipeline o archivar el change; no archivar hasta compilarlo |
+| Flux pendiente | `flux-channel` 52/53 | falta 6.7: extraer `PlayerChrome`/skins de `MediaChannel` |
+| Arcade pendiente | `arcade-libretro-host` 22/29 | savestates UI, test real SNES/GB, fps/CPU, sincronía A/V fina |
 | cores libretro | buildbot publica sólo `latest`; el pin es por contenido | si cambia el nightly, regenerar `cores.lock.json` y publicar release |
 | plataformas de cores | sólo `apple/osx/arm64` y `linux/x86_64` | agregar al lock con `scripts/update-cores.sh <plataforma>` |
 | Linux release autocontenido | `install.sh` (one-liner, sin deps ni compilar) | validar en una máquina limpia |

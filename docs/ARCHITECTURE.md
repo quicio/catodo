@@ -1,8 +1,8 @@
 ---
 id: architecture
 status: vigente
-version: 2.0.0
-updated: 2026-11-14
+version: 2.1.0
+updated: 2026-12-03
 ---
 
 # Arquitectura — Cátodo
@@ -19,7 +19,7 @@ Frontend React ──HTTP/WS──► Backend Rust / axum (:8765 dev / :8767 pro
                                  ├── channels.rs    trait Channel + canales web
                                  ├── plugins.rs     canales declarativos (manifest.json)
                                  ├── store.rs       estado de usuario
-                                 └── servicios      media, lyrics, cast, arcade, iptv, mqtt…
+                                 └── servicios      media, flux, lyrics, cast, arcade, iptv, mqtt…
                                  │
                                  ▼
                       ~/.local/share/catodo/   config, wallpapers, estado
@@ -72,7 +72,7 @@ pub trait Channel: Send + Sync {
 por `if channel.type == ...`.
 
 Consecuencia práctica: **agregar un canal nativo** = nueva implementación de
-`Channel` en `channels.rs` o en un módulo de servicio (`media`, `iptv`,
+`Channel` en `channels.rs` o en un módulo de servicio (`media`, `flux`, `iptv`,
 `spotify`, `arcade`), registrada por `build_default_channels`; **agregar un canal
 web** = sólo un `manifest.json` en `plugins-repo/` (ADR-0001).
 
