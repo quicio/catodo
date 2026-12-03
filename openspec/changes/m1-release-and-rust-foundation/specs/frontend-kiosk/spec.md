@@ -4,6 +4,11 @@
 
 The frontend SHALL communicate with the backend via HTTP. In development, the unpackaged app SHALL use `http://127.0.0.1:8765` unless `CATODO_BACKEND_URL` is set. The packaged macOS app SHALL start the bundled backend sidecar from `Contents/Resources/backend/catodo-backend` on a free loopback port, wait for `GET /api/health` to succeed, and then load the UI from that backend. If `CATODO_BACKEND_URL` is set, the app SHALL use that URL and SHALL NOT spawn the sidecar. On quit, the app SHALL terminate the sidecar gracefully. If the sidecar cannot start or never becomes healthy, the app SHALL show a retryable connection error instead of a blank window or a crash. A packaged app without a bundled backend (for example Linux) SHALL fall back to probing `:8767` and then `:8765`.
 
+#### Scenario: API call
+
+- **WHEN** the user selects channel 2
+- **THEN** the frontend calls `POST /api/channels/youtube/open` and updates the UI on the response.
+
 #### Scenario: Packaged macOS app starts its backend
 
 - **WHEN** the app is packaged on macOS, no `CATODO_BACKEND_URL` is set, and the bundled backend exists

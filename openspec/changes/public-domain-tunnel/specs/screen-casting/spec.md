@@ -85,6 +85,8 @@ El backend SHALL exponer el estado de la sesión de proyección vía API y event
 - **WHEN** una sesión cambia de estado
 - **THEN** se publica el evento correspondiente en el broker WebSocket (`cast_session_started` / `cast_session_ended`)
 
+## ADDED Requirements
+
 ### Requirement: HTTPS sin certificado self-signed
 Cátodo SHALL permitir que `/cast` opere con HTTPS válido sin necesidad de generar ni distribuir un certificado self-signed local. El puerto `:8766` con cert local y el script `scripts/make_cert.sh` dejan de ser necesarios cuando el túnel público está activo.
 

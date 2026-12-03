@@ -8,17 +8,27 @@ Motor de canales de medios configurables: cada canal escanea una carpeta local y
 
 ### Requirement: Canal de emisión configurable
 
-El sistema SHALL crear un canal de emisión por cada entrada de la configuración de bibliotecas, con `id`, `name`, `path`, `kind` (`series` o `videos`), `icon`, `color` y `order`.
+El sistema SHALL crear un canal de emisión por cada entrada de la configuración de bibliotecas, con `id`, `name`, `path`, `kind` (`series`, `movies` o `collections`), `icon`, `color` y `order`.
 
 #### Scenario: Modo series
 
 - **WHEN** un canal de emisión con `kind: series` apunta a una carpeta con subcarpetas de series/temporadas
 - **THEN** su estado agrupa episodios por serie y temporada, con nombre y ruta relativa
 
-#### Scenario: Modo videos
+#### Scenario: Modo movies
 
-- **WHEN** un canal de emisión con `kind: videos` apunta a una carpeta plana de videos
-- **THEN** su estado los agrupa como una lista de videos sin temporadas
+- **WHEN** un canal de emisión con `kind: movies` apunta a una carpeta plana de videos
+- **THEN** su estado los agrupa como una lista plana bajo `series: "Películas"`, sin temporadas
+
+#### Scenario: Modo collections
+
+- **WHEN** un canal de emisión con `kind: collections` apunta a una carpeta con `<Colección>/<Serie>/<Temporada?>`
+- **THEN** su estado agrupa por colección, luego serie y temporada
+
+#### Scenario: Alias legacy
+
+- **WHEN** una biblioteca existente define `kind: videos`
+- **THEN** se trata como `movies` para mantener compatibilidad
 
 #### Scenario: Identidad y orden
 
@@ -75,7 +85,7 @@ La API de bibliotecas SHALL aceptar alta, edición y borrado, y SHALL rechazar c
 
 #### Scenario: Campos inválidos
 
-- **WHEN** falta `name`/`path` o `kind` no es `series`/`videos`
+- **WHEN** falta `name`/`path` o `kind` no es `series`, `movies`, `collections` ni el alias `videos`
 - **THEN** responde 4xx y no toca la configuración
 
 ### Requirement: Escaneo y reproducción genéricos

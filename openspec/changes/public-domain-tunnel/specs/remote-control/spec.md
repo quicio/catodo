@@ -69,6 +69,8 @@ Unreachable-backend and command-failure states SHALL be visible (connection bann
 - **WHEN** the tunnel is public and the remote has no token (fresh install, user cleared storage)
 - **THEN** the remote shows a "volvé a escanear el QR" hint instead of staying silently broken.
 
+## ADDED Requirements
+
 ### Requirement: Pairing exposes LAN and public URLs
 
 The backend SHALL expose both the LAN URL and the public URL of the remote (when a tunnel is configured), so the Home screen can offer a "send to phone" experience that works from any network.
