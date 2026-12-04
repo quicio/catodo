@@ -264,8 +264,8 @@ navegador o Electron. Documentar cualquier atajo nuevo acá.
 | publish con `--clobber` | si el job falla a mitad quedan assets faltando | desde el fix sólo se suben archivos |
 | salida del kiosko | `⌘⇧Q` con confirmación + botón en Ajustes | no romper esos dos caminos |
 | tray client | `clients/tray/` (Tauri) no se compila ni distribuye; las 38 tareas marcadas son stale (hablan de `backend/catodo/modes.py`) | integrarlo al pipeline o archivar el change; no archivar hasta compilarlo |
-| Arcade pendiente | `arcade-libretro-host` 26/29 | test real SNES/GB, fps/CPU y sincronía A/V fina |
-| cores libretro | buildbot publica sólo `latest`; el pin es por contenido | si cambia el nightly, regenerar `cores.lock.json` y publicar release |
+| Arcade pendiente | `arcade-libretro-host` 27/29 | medición fps/CPU y sincronía A/V fina |
+| cores libretro | buildbot publica sólo `latest`; el pin es por contenido | linux/x86_64 regenerado 2026-12-03 (requiere release); si vuelve a cambiar el nightly, regenerar `cores.lock.json` |
 | plataformas de cores | sólo `apple/osx/arm64` y `linux/x86_64` | agregar al lock con `scripts/update-cores.sh <plataforma>` |
 | Linux release autocontenido | `install.sh` (one-liner, sin deps ni compilar) | validar en una máquina limpia |
 | app macOS sin notarizar | cask incluye caveat de Gatekeeper | notarización pendiente |

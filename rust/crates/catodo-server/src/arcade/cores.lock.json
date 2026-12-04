@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-14",
+  "generated": "2026-12-04",
   "pins": {
     "apple/osx/arm64": {
       "fceumm": {
@@ -40,39 +40,39 @@
     },
     "linux/x86_64": {
       "fceumm": {
-        "lib_sha256": "6a30a7b1c7991800db1ec312263fde47e93d74d9850344864bb92a7c12549dee",
+        "lib_sha256": "e70c02642f77ad62063da90dbe5767027ee0948a0d9a59e6348c6ec46cc51168",
         "url": "https://buildbot.libretro.com/nightly/linux/x86_64/latest/fceumm_libretro.so.zip",
-        "zip_sha256": "72adb0b2c3ddafcdc4500615ecf6ec299d9eef7c69fbbc916dc982477233eddd"
+        "zip_sha256": "211122019e04c00db25ffbd8a6b58e4f03ff1a755ce9edb837fdfead8aba836f"
       },
       "gambatte": {
-        "lib_sha256": "e7d5e5c301ca7ec7ff92f9ef9a4d704b315e80f23607551daf598dac335b27be",
+        "lib_sha256": "b4b6cc98a89fffd8eeab6608bdc77b6024256bb15c5b1e1e368e908590dde99f",
         "url": "https://buildbot.libretro.com/nightly/linux/x86_64/latest/gambatte_libretro.so.zip",
-        "zip_sha256": "a2d6fe857d1c1187087b4c30293e66acd8e45620fa2e1eda062b9e81c235f69a"
+        "zip_sha256": "b8a48e7b531d139a52a979b5aba68f0eb5ca79ed01deb5319c683285f2a898fb"
       },
       "genesis_plus_gx": {
-        "lib_sha256": "ac060194c55aa6b596a9cc1b8fdacad8fb13349f52a1a7f4d51b8a321bad0551",
+        "lib_sha256": "9e33e2056fad1896444bf9c6ade6ed9d5615d2d5e2e21ee9c332e053e992d654",
         "url": "https://buildbot.libretro.com/nightly/linux/x86_64/latest/genesis_plus_gx_libretro.so.zip",
-        "zip_sha256": "912be2d7a2077b7581988519e889837eee9a0fbaf89b344bbe18ff522c4a9d5c"
+        "zip_sha256": "beefde40807b167867d50d986d9a0a6deca4658b1d034e34dcfff14dbedc860e"
       },
       "mgba": {
-        "lib_sha256": "c840f305825d07c9bec7a6ec18841073c4b539fd234f73623474f97c507f1cdc",
+        "lib_sha256": "1ef09bf0aa2f21be62c487b8a9c102e5629d4dbc1f971fdc956819f71c45e479",
         "url": "https://buildbot.libretro.com/nightly/linux/x86_64/latest/mgba_libretro.so.zip",
-        "zip_sha256": "a7ab4087a8e4d293cbcfdbb37959d2e670475d4a8b32bb73eafc35e7d5fb0120"
+        "zip_sha256": "25024e45207701668d3e47c19620977f8559a30565ac6625d1777ff569704f6e"
       },
       "mupen64plus_next": {
-        "lib_sha256": "26f2b4ec722558d77bc9e1582e62ab80c84190bb20dfadc48a148e6210c8775e",
+        "lib_sha256": "f8cd37ebb40a614bb0a787dd9ab6e402ebe6966b44b45c936b71bbabbbdc7f41",
         "url": "https://buildbot.libretro.com/nightly/linux/x86_64/latest/mupen64plus_next_libretro.so.zip",
-        "zip_sha256": "584e05e5280ec9f26c443ccdde0650a7f74da5ff1ee02f650d986207c9327aa0"
+        "zip_sha256": "83c6532e4f5e0f7280108656bc868c9a79344ed8259fdabcfe9509d82612872a"
       },
       "pcsx_rearmed": {
-        "lib_sha256": "6071f1563c1e8d4b84804436a55b11e65a064fbe9c72e2f9264297d8f52fe297",
+        "lib_sha256": "24a7f37aca2bbb2603959e7380d97580a8484e467ecb807824083c268056594a",
         "url": "https://buildbot.libretro.com/nightly/linux/x86_64/latest/pcsx_rearmed_libretro.so.zip",
-        "zip_sha256": "7c8e86490d7467219306dfd04f16a13fbceff6e8b2406249ee4f6e59847c09bc"
+        "zip_sha256": "60b3eb68b239bdaf19a50edf5c8ee3f653fc35c3c66a51417a138d1f906572c9"
       },
       "snes9x": {
-        "lib_sha256": "9b2b6ea9d88f96c156590443ddd05ee56aaf4e495329a889c979921942717a31",
+        "lib_sha256": "8bb52159e8f0b4b2c5ab78c4d0ceeb3b308be4763b1277616d3218bd0f5c21ee",
         "url": "https://buildbot.libretro.com/nightly/linux/x86_64/latest/snes9x_libretro.so.zip",
-        "zip_sha256": "7491e4bdf1e70fc5217ec516abb0e14412e6b70b6aebdccc9f4930d0dafdb6bd"
+        "zip_sha256": "f2ead8d0958edd2fa03a4d031fef0aa1c9fa1c2efe66c9558cad61a6985b2375"
       }
     }
   }

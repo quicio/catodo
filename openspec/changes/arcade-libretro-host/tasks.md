@@ -34,7 +34,7 @@
 
 ## 5. Tests y verificación
 
-- [ ] 5.1 Test de carga real por sistema con un ROM público (NES validado con `nestest.nes`; falta SNES/GB).
+- [x] 5.1 Test de carga real por sistema con un ROM público (NES validado con `nestest.nes`; GB con `dmg-acid2` y SNES con `240pSuite`, 2026-12-03).
 - [x] 5.2 Test del endpoint `/stream`: content-type, bytes > 0 y corte al cambiar de juego.
 - [x] 5.3 Test de `save_state`/`load_state` (serialize → unserialize).
 - [x] 5.4 E2E manual NES a 720p con `crt`; falta SNES y probar 1080p.
