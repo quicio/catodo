@@ -186,6 +186,9 @@ impl ArcadeChannel {
         let Some((program, args)) = argv.split_first() else {
             anyhow::bail!("empty emulator command");
         };
+        if let Some(error) = rpcs3_memlock_error(program) {
+            anyhow::bail!(error);
+        }
         self.stop().await;
         let child = Command::new(program).args(args).spawn()?;
         let pid = child.id();
@@ -208,12 +211,35 @@ impl ArcadeChannel {
         let mode = self.mode.clone();
         tokio::spawn(async move {
             let mut child = child;
-            let _ = child.wait().await;
+            let status = child.wait().await;
+            let success = status
+                .as_ref()
+                .map(|status| status.success())
+                .unwrap_or(false);
+            let code = status.as_ref().ok().and_then(|status| status.code());
             playing.store(false, Ordering::SeqCst);
             *current.write().await = None;
             *pid_slot.lock().await = None;
             *mode.write().await = None;
-            broker.publish(json!({"event": "game_exited", "channel_id": "arcade"}));
+            broker.publish(json!({
+                "event": "game_exited",
+                "channel_id": "arcade",
+                "success": success,
+                "code": code,
+            }));
+            if !success {
+                let detail = code
+                    .map(|code| format!("código {code}"))
+                    .unwrap_or_else(|| "una señal".to_string());
+                broker.publish(json!({
+                    "event": "game_launch_failed",
+                    "channel_id": "arcade",
+                    "error": format!(
+                        "El emulador externo se cerró inesperadamente ({detail}). \
+                         Revisá la configuración y los logs del emulador."
+                    ),
+                }));
+            }
         });
         Ok(())
     }
@@ -588,6 +614,48 @@ fn expand_external_command(template: &str, rom: &str) -> Option<Vec<String>> {
         *arg = arg.replace("{rom}", rom);
     }
     Some(argv)
+}
+
+/// RPCS3 necesita bloquear ~2 GB de memoria. Si el límite `memlock` del
+/// proceso es menor, el emulador arranca y muere con un segfault; es mejor
+/// frenarlo antes con una instrucción concreta.
+fn rpcs3_memlock_error(program: &str) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let name = std::path::Path::new(program)
+            .file_name()
+            .and_then(|value| value.to_str())
+            .unwrap_or(program)
+            .to_lowercase();
+        if !name.contains("rpcs3") {
+            return None;
+        }
+        const NEEDED: u64 = 2 * 1024 * 1024 * 1024;
+        let limits = std::fs::read_to_string("/proc/self/limits").ok()?;
+        let line = limits
+            .lines()
+            .find(|line| line.starts_with("Max locked memory"))?;
+        let soft = line.split_whitespace().nth(3)?;
+        if soft == "unlimited" {
+            return None;
+        }
+        let bytes: u64 = soft.parse().ok()?;
+        if bytes >= NEEDED {
+            return None;
+        }
+        Some(format!(
+            "RPCS3 necesita memlock de 2 GB y el límite actual es {} MB. \
+             Agregá `* soft memlock unlimited` y `* hard memlock unlimited` en \
+             /etc/security/limits.d/99-rpcs3.conf, y reiniciá la sesión \
+             (o usá LimitMEMLOCK=infinity si Cátodo corre como servicio).",
+            bytes / (1024 * 1024)
+        ))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = program;
+        None
+    }
 }
 
 /// Juegos de PS3 en carpeta: el payload está en `<juego>/<juego>/PS3_GAME`.

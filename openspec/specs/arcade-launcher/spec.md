@@ -56,6 +56,14 @@ El sistema SHALL lanzar el juego seleccionado en el core libretro embebido cuand
 - **WHEN** la ruta del juego contiene espacios o paréntesis
 - **THEN** `{rom}` se reemplaza como un único argumento, sin romper el comando
 
+#### Scenario: RPCS3 sin memlock suficiente
+- **WHEN** se intenta lanzar PS3 en Linux y el límite `memlock` es menor a 2 GB
+- **THEN** el lanzamiento se rechaza con un error accionable (archivo de límites a crear) en vez de dejar que RPCS3 muera con un segfault
+
+#### Scenario: Emulador externo que falla
+- **WHEN** un emulador externo termina con código distinto de cero o por una señal
+- **THEN** se publica `game_launch_failed` con el detalle y el launcher lo muestra
+
 #### Scenario: Emulador por sistema
 - **WHEN** el sistema del juego tiene un emulador mapeado en `arcade_emulators`
 - **THEN** se usa ese comando para lanzar el juego

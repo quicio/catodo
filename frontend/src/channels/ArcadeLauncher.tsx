@@ -217,7 +217,10 @@ export default function ArcadeLauncher({ state }: { state: AppState }) {
 
   const launch = useCallback(
     (rel: string) => {
-      api.command(CHANNEL, "launch", { game: rel }).then(load).catch(() => {});
+      api
+        .command(CHANNEL, "launch", { game: rel })
+        .then(load)
+        .catch((cause) => setNotice(cause instanceof Error ? cause.message : String(cause)));
     },
     [load],
   );

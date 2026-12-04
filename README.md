@@ -380,6 +380,9 @@ Config (`~/.local/share/catodo/config.json`):
 - Los sistemas sin core libretro se lanzan con un emulador externo. **PS3** usa
   `rpcs3 {rom}` por defecto: acepta tanto un `.iso` como una carpeta que
   contenga `PS3_GAME`. Se puede sobreescribir con `arcade_emulators.ps3`.
+  En Linux, RPCS3 necesita `memlock` de 2 GB; si el límite es menor, Cátodo
+  muestra el error y el archivo de límites a crear en vez de dejar que RPCS3
+  muera con un segfault.
 - Mientras corre el emulador, el sistema se mantiene activo (no entra en screensaver).
 
 ### Player embebido y cores
