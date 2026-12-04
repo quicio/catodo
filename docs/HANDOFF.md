@@ -121,10 +121,14 @@ Quedan abiertos `arcade-libretro-host`, `m1-release-and-rust-foundation`,
   (`GET/DELETE /api/pair/devices`, local-only). Los tokens vencen a los 30 días
   por defecto (`pair_token_ttl_days`; `0` = sin vencimiento) y los vencidos se
   rechazan y depuran.
-- Cores libretro pineados por SHA-256 (ADR-0010) para `apple/osx/arm64` y
-  `linux/x86_64`.
-- Video crudo RGB565 + audio PCM por WebSocket, con H.264 como fallback
-  (ADR-0009).
+- Arcade embebido (ADR-0008): host libretro in-process con video crudo RGB565 y
+  audio PCM por WebSocket, H.264 como fallback (ADR-0009). Sistemas NES, SNES,
+  GB/GBC, GBA, N64, PSX y Genesis; los cores se descargan on-demand desde el
+  buildbot, se validan por SHA-256 (ADR-0010) para `apple/osx/arm64` y
+  `linux/x86_64` y quedan en `arcade_cores_dir`. `arcade_mode` elige embebido o
+  emulador externo; `arcade_output_height`/`arcade_upscaler`/`arcade_shader`
+  controlan el render. GUARDAR/CARGAR serializan el slot 1 y el launcher avisa
+  mientras baja un core.
 - Webviews Linux ocultan E-AC3/AC-3 en la detección de codecs: Electron no trae
   decodificador Dolby y Disney+ fallaba con error 83 al elegir E-AC3; así usa
   AAC. Sitios que sólo ofrezcan Dolby quedan sin audio.
@@ -260,7 +264,7 @@ navegador o Electron. Documentar cualquier atajo nuevo acá.
 | publish con `--clobber` | si el job falla a mitad quedan assets faltando | desde el fix sólo se suben archivos |
 | salida del kiosko | `⌘⇧Q` con confirmación + botón en Ajustes | no romper esos dos caminos |
 | tray client | `clients/tray/` (Tauri) no se compila ni distribuye; las 38 tareas marcadas son stale (hablan de `backend/catodo/modes.py`) | integrarlo al pipeline o archivar el change; no archivar hasta compilarlo |
-| Arcade pendiente | `arcade-libretro-host` 22/29 | savestates UI, test real SNES/GB, fps/CPU, sincronía A/V fina |
+| Arcade pendiente | `arcade-libretro-host` 26/29 | test real SNES/GB, fps/CPU y sincronía A/V fina |
 | cores libretro | buildbot publica sólo `latest`; el pin es por contenido | si cambia el nightly, regenerar `cores.lock.json` y publicar release |
 | plataformas de cores | sólo `apple/osx/arm64` y `linux/x86_64` | agregar al lock con `scripts/update-cores.sh <plataforma>` |
 | Linux release autocontenido | `install.sh` (one-liner, sin deps ni compilar) | validar en una máquina limpia |

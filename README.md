@@ -336,8 +336,9 @@ La lista vive en `~/.local/share/catodo/config.json` → `libraries`.
 ## Arcade
 
 El canal **Arcade** convierte el TV en una máquina recreativa: lista una biblioteca
-local de juegos por sistema y lanza cada uno en un **emulador externo** (RetroArch,
-MAME, …) a pantalla completa. Al cerrar el emulador, vuelve al launcher.
+local de juegos por sistema y lanza cada uno en el **player libretro embebido**
+(ADR-0008), sin abrir otra aplicación. Si preferís un emulador externo
+(RetroArch, MAME, …), `arcade_mode` y `arcade_emulators` lo permiten.
 
 Layout de `~/Arcade` (o el dir que configures). Soporta **tres formas**:
 
@@ -374,7 +375,27 @@ Config (`~/.local/share/catodo/config.json`):
 - `arcade_emulators`: mapa `sistema → comando`; `{rom}` se reemplaza por la ruta de la ROM.
 - `arcade_default_emulator`: comando para sistemas sin mapeo.
 - El comando debe abrir el emulador a pantalla completa (ej. RetroArch con `--fullscreen`).
+- `arcade_mode`: `auto` (default) usa el emulador externo si hay uno configurado y,
+  si no, el core embebido; `embedded` fuerza libretro; `external` exige un comando.
 - Mientras corre el emulador, el sistema se mantiene activo (no entra en screensaver).
+
+### Player embebido y cores
+
+El host libretro corre **dentro del backend**, manda video por frames crudos y
+audio PCM, y dibuja en el canvas del kiosko con el marco CRT opcional.
+
+- Sistemas y cores: NES (`fceumm`), SNES (`snes9x`), GB/GBC (`gambatte`), GBA
+  (`mgba`), N64 (`mupen64plus_next`), PSX (`pcsx_rearmed`) y Genesis
+  (`genesis_plus_gx`).
+- Los cores **no se redistribuyen**: se descargan on-demand desde el buildbot de
+  libretro la primera vez que se abre cada sistema, se validan por SHA-256
+  (ADR-0010) y quedan cacheados en `arcade_cores_dir`. Cada core conserva su
+  licencia original (mayormente GPL).
+- `arcade_output_height` (720/1080), `arcade_upscaler`, `arcade_shader`
+  (`nearest`/`crt`/`smooth`) y `arcade_internal_scale` controlan el render.
+- **GUARDAR/CARGAR** serializan el estado del core en el slot 1. El launcher
+  muestra el aviso mientras se descarga un core por primera vez.
+- La biblioteca, carátulas automáticas y ajustes del monitor se documentan abajo.
 - `arcade_monitor_frame` (bool), `arcade_monitor_curvature` (0–0.2) y
   `arcade_monitor_black_border` (0–24 px) controlan el marco de TV CRT del
   player embebido. Con una partida abierta, **F1** o el botón **TV** del player abre los ajustes y

@@ -35,7 +35,7 @@ milestones y el criterio de salida de cada uno.
 
 | change | estado | qué falta |
 |---|---|---|
-| `arcade-libretro-host` | 22/29 | savestates UI, test real SNES/GB, fps/CPU, sincronía A/V fina |
+| `arcade-libretro-host` | 26/29 | test real SNES/GB, medición fps/CPU y sincronía A/V fina |
 | `m1-release-and-rust-foundation` | 56/65 | validaciones externas en Linux y cierre (`9.7`) |
 | `public-domain-tunnel` | 61/64 | pruebas manuales con Cloudflare real, PWA installable y VM limpia |
 | `packaged-widevine` | 11/14 | reproducir un canal DRM real con cuenta y validar el AppImage en Linux |
@@ -53,7 +53,7 @@ Changes archivados el 2026-11-12 (specs sincronizadas): `spotify-on-macos`,
 ## Orden de ataque
 
 1. **Validación Linux**: `install.sh`, systemd y AppImage (con Widevine) en limpio.
-2. **Arcade**: savestates, test real SNES/GB y medición de fps/CPU.
+2. **Arcade**: test real SNES/GB, medición de fps/CPU y sincronía A/V fina.
 3. **Decisión del tray client**: integrar y empaquetar, o archivar el change como
    descartado.
 4. **Notarización** cuando haya Apple Developer ID y firma VMP si un proveedor

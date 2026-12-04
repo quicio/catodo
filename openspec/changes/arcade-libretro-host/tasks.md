@@ -30,7 +30,7 @@
 - [x] 4.1 `ArcadeLauncher.tsx`: al elegir un juego, abrir el player embebido en vez de esperar un proceso externo.
 - [x] 4.2 Player con canvas WebGL (`ArcadeCanvas.tsx`): shaders `nearest` / `crt` / `smooth`, salida 720p/1080p desde config; fallback a `<video>`. Falta `xbr` real.
 - [x] 4.3 Mapeo de teclado y gamepad (D-pad, stick, ABXY por posición, gatillos, start/select) en el player.
-- [ ] 4.4 UI de savestates y estado de descarga del core.
+- [x] 4.4 UI de savestates y estado de descarga del core.
 
 ## 5. Tests y verificación
 
@@ -39,12 +39,12 @@
 - [x] 5.3 Test de `save_state`/`load_state` (serialize → unserialize).
 - [x] 5.4 E2E manual NES a 720p con `crt`; falta SNES y probar 1080p.
 - [ ] 5.5 Medir fps y CPU con 720p/1080p y documentar el resultado.
-- [ ] 5.6 `./scripts/check.sh` verde y `openspec validate arcade-libretro-host` OK.
+- [x] 5.6 `./scripts/check.sh` verde y `openspec validate arcade-libretro-host` OK.
 
 ## 6. Docs
 
-- [ ] 6.1 README: Arcade embebido, cores on-demand, upscaling y licencias.
-- [ ] 6.2 HANDOFF y ROADMAP actualizados; ADR-0008 referenciado.
+- [x] 6.1 README: Arcade embebido, cores on-demand, upscaling y licencias.
+- [x] 6.2 HANDOFF y ROADMAP actualizados; ADR-0008 referenciado.
 
 ## 7. Audio
 
