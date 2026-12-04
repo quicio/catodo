@@ -1657,7 +1657,7 @@ html[data-glow="on"] .vol-hud {
   align-items: flex-end;
   justify-content: space-between;
   gap: 24px;
-  max-width: 1180px;
+  width: 100%;
   margin: 0 auto;
   padding-bottom: clamp(16px, 3vh, 30px);
   border-bottom: 1px solid var(--border);
@@ -1707,7 +1707,7 @@ html[data-glow="on"] .vol-hud {
 }
 
 .flux-main {
-  max-width: 1180px;
+  width: 100%;
   margin: 0 auto;
 }
 
@@ -2216,6 +2216,8 @@ html[data-glow="on"] .vol-hud {
   font-weight: 600;
   line-height: 1;
   letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .flux-detail-meta {
@@ -2240,6 +2242,152 @@ html[data-glow="on"] .vol-hud {
 
 .flux-detail-section {
   margin-top: 22px;
+}
+
+.flux-detail-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.flux-season-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.flux-season-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 58%, transparent);
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+  transition: color 150ms ease, border-color 150ms ease, background 150ms ease;
+}
+
+.flux-season-tab span {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  font-size: 9px;
+  color: var(--text-dim);
+}
+
+.flux-season-tab:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--text);
+}
+
+.flux-season-tab.active {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.flux-season-tab.active span {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
+.flux-season-tab:focus-visible,
+.flux-episode:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.flux-episode-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.flux-episode {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.flux-episode:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.flux-episode:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.flux-episode.active {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.flux-episode-num {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.4px;
+}
+
+.flux-episode.active .flux-episode-num {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.flux-episode-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.flux-episode-body strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.flux-episode-body small {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.flux-episode.active .flux-episode-body small {
+  color: var(--accent);
 }
 
 .flux-video-grid,
@@ -2283,14 +2431,17 @@ html[data-glow="on"] .vol-hud {
 
 .flux-stream-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin-top: 10px;
+  min-width: 0;
 }
 
 .flux-stream-row {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -2300,23 +2451,30 @@ html[data-glow="on"] .vol-hud {
 .flux-stream-copy {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
 }
 
 .flux-stream-title {
-  font-size: 13px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.35;
 }
 
 .flux-stream-meta {
-  margin-top: 2px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  margin-top: 3px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-size: 9.5px;
+  line-height: 1.35;
   color: var(--text-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .flux-kind {
@@ -2492,6 +2650,15 @@ html[data-glow="on"] .vol-hud {
   .flux-stream-row,
   .flux-player-top {
     flex-wrap: wrap;
+  }
+
+  .flux-stream-row .flux-button {
+    flex: 1 0 100%;
+    justify-content: center;
+  }
+
+  .flux-episode-grid {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   }
 }
 
@@ -3315,6 +3482,8 @@ html[data-glow="on"] .vol-hud {
 
 .flux-search-top {
   width: 100%;
+  max-width: 720px;
+  justify-self: center;
   margin: 0;
 }
 

@@ -9,6 +9,7 @@ import {
   type FluxStream,
   type FluxTracks,
   type FluxAudioTrack,
+  type FluxVideo,
 } from "../api/client";
 import { Icon } from "../icons";
 import { UI, useMediaSkin } from "../media/skins";
@@ -26,11 +27,49 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function episodeLabel(video: { season?: number; episode?: number; title?: string }): string {
-  if (video.season !== undefined && video.episode !== undefined) {
-    return `T${String(video.season).padStart(2, "0")}E${String(video.episode).padStart(2, "0")}`;
+interface VideoGroup {
+  key: string;
+  label: string;
+  season: number | null;
+  videos: FluxVideo[];
+}
+
+function groupVideosBySeason(videos: FluxVideo[]): VideoGroup[] {
+  const groups = new Map<string, VideoGroup>();
+  for (const video of videos) {
+    const seasonal = video.season !== undefined;
+    const season = seasonal ? (video.season as number) : null;
+    const key = seasonal ? `season-${season}` : "other";
+    const label =
+      season === null ? "Videos" : season === 0 ? "Especiales" : `Temporada ${season}`;
+    const group = groups.get(key) ?? { key, label, season, videos: [] };
+    group.videos.push(video);
+    groups.set(key, group);
   }
-  return video.title || "Video";
+  const list = [...groups.values()];
+  for (const group of list) {
+    group.videos.sort(
+      (a, b) =>
+        (a.episode ?? 0) - (b.episode ?? 0) ||
+        (a.title ?? "").localeCompare(b.title ?? ""),
+    );
+  }
+  return list.sort((a, b) => {
+    if (a.season === null) return 1;
+    if (b.season === null) return -1;
+    if (a.season === 0) return 1;
+    if (b.season === 0) return -1;
+    return a.season - b.season;
+  });
+}
+
+function episodeCode(video: FluxVideo): string {
+  return video.episode !== undefined ? `E${String(video.episode).padStart(2, "0")}` : "";
+}
+
+function episodeYear(video: FluxVideo): string | null {
+  const match = video.released?.match(/^(\d{4})/);
+  return match ? match[1] : null;
 }
 
 function kindLabel(kind: FluxStream["kind"]): string {
@@ -749,6 +788,22 @@ function MetaView({
   onSubtitle: (index: number) => void;
 }) {
   const videos = meta.videos;
+  const videoGroups = groupVideosBySeason(videos);
+  const selectedGroup = videoGroups.find((group) =>
+    group.videos.some((video) => video.id === state.selected_video),
+  );
+  const [seasonKey, setSeasonKey] = useState(
+    () => selectedGroup?.key ?? videoGroups[0]?.key ?? "",
+  );
+  useEffect(() => {
+    if (selectedGroup) setSeasonKey(selectedGroup.key);
+  }, [state.selected_video]);
+  const activeGroup =
+    videoGroups.find((group) => group.key === seasonKey) ?? videoGroups[0];
+  const seasonal = videoGroups.some((group) => group.season !== null);
+  const isSeries = seasonal || meta.type === "series";
+  const showVideoPicker =
+    videos.length > 0 && (isSeries || videos.length > 1);
   return (
     <section className="flux-detail">
       <button type="button" className="flux-back" onClick={onBack}>
@@ -775,34 +830,82 @@ function MetaView({
           )}
         </div>
         <div className="flux-detail-copy">
-          <span className="flux-eyebrow">{meta.addon_name}</span>
           <h2>{meta.name}</h2>
           <div className="flux-detail-meta">
-            {meta.type}
+            {meta.addon_name} · {meta.type}
             {meta.release_info ? ` · ${meta.release_info}` : ""}
           </div>
           {meta.description && <p>{meta.description}</p>}
         </div>
       </div>
 
-      {videos.length > 0 && (
+      {showVideoPicker && activeGroup && (
         <div className="flux-detail-section">
-          <span className="flux-eyebrow">EPISODIOS</span>
-          <div className="flux-video-grid">
-            {videos.map((video) => (
-              <button
-                key={video.id}
-                type="button"
-                className={`flux-video-chip ${
-                  state.selected_video === video.id ? "active" : ""
-                }`}
-                onClick={() => onVideo(video.id)}
-                disabled={busy}
-              >
-                <span>{episodeLabel(video)}</span>
-                {video.title && <small>{video.title}</small>}
-              </button>
-            ))}
+          <div className="flux-detail-section-head">
+            <span className="flux-eyebrow">{isSeries ? "EPISODIOS" : "VIDEOS"}</span>
+            <span className="flux-counter">
+              {activeGroup.videos.length}{" "}
+              {activeGroup.videos.length === 1 ? "TÍTULO" : "TÍTULOS"}
+            </span>
+          </div>
+          {seasonal && (
+            <div className="flux-season-bar" role="group" aria-label="Temporadas">
+              {videoGroups.map((group) => {
+                const shortLabel =
+                  group.season === null
+                    ? "Videos"
+                    : group.season === 0
+                      ? "Especiales"
+                      : `T${group.season}`;
+                return (
+                  <button
+                    key={group.key}
+                    type="button"
+                    className={`flux-season-tab ${
+                      group.key === activeGroup.key ? "active" : ""
+                    }`}
+                    aria-pressed={group.key === activeGroup.key}
+                    aria-label={`${group.label} (${group.videos.length})`}
+                    onClick={() => setSeasonKey(group.key)}
+                  >
+                    {shortLabel}
+                    <span>{group.videos.length}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div className="flux-episode-grid">
+            {activeGroup.videos.map((video) => {
+              const active = state.selected_video === video.id;
+              const year = episodeYear(video);
+              return (
+                <button
+                  key={video.id}
+                  type="button"
+                  className={`flux-episode ${active ? "active" : ""}`}
+                  aria-current={active ? "true" : undefined}
+                  onClick={() => onVideo(video.id)}
+                  disabled={busy}
+                  title={video.overview || video.title || undefined}
+                >
+                  <span className="flux-episode-num">
+                    {episodeCode(video) || (
+                      <Icon name="play" size={12} strokeWidth={2} color="currentColor" />
+                    )}
+                  </span>
+                  <span className="flux-episode-body">
+                    <strong>
+                      {video.title ||
+                        (video.episode !== undefined
+                          ? `Episodio ${video.episode}`
+                          : "Video")}
+                    </strong>
+                    {(active || year) && <small>{active ? "En reproducción" : year}</small>}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -824,15 +927,18 @@ function MetaView({
                 stream.kind === "torrent";
               const label =
                 stream.kind === "torrent" ? "Reproducir P2P" : playable ? "Reproducir" : "Próximamente";
+              const streamTitle = stream.title || stream.name || "Fuente sin nombre";
+              const streamMeta = `${stream.addon_name}${
+                stream.description ? ` · ${stream.description}` : ""
+              }`;
               return (
                 <div key={`${stream.addon_id}-${index}`} className="flux-stream-row">
                   <div className="flux-stream-copy">
-                    <div className="flux-stream-title">
-                      {stream.title || stream.name || "Fuente sin nombre"}
+                    <div className="flux-stream-title" title={streamTitle}>
+                      {streamTitle}
                     </div>
-                    <div className="flux-stream-meta">
-                      {stream.addon_name}
-                      {stream.description ? ` · ${stream.description}` : ""}
+                    <div className="flux-stream-meta" title={streamMeta}>
+                      {streamMeta}
                     </div>
                   </div>
                   <span className={`flux-kind ${stream.kind}`}>{kindLabel(stream.kind)}</span>
@@ -841,6 +947,7 @@ function MetaView({
                     className="flux-button primary"
                     disabled={!playable || busy}
                     onClick={() => onStream(stream, index)}
+                    aria-label={`${label}: ${streamTitle}`}
                     title={playable ? "Reproducir" : "Fuente no soportada"}
                   >
                     {busy ? "Resolviendo…" : label}
@@ -1138,6 +1245,7 @@ export default function FluxChannel() {
       <main className="flux-main">
         {meta ? (
           <MetaView
+            key={meta.id}
             meta={meta}
             state={state!}
             busy={busy !== null}
