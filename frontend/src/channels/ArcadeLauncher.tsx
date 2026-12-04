@@ -7,7 +7,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { api, type AppState } from "../api/client";
+import { api, type AppState, type ArcadeEmulator } from "../api/client";
 import MonitorControls from "../components/MonitorControls";
 import { setGamepadNavSuspended } from "../gamepad/useGamepadNav";
 import ArcadeCanvas, { type ArcadeShader } from "./ArcadeCanvas";
@@ -89,11 +89,20 @@ const cartTypeFor = (system: string) =>
 
 const boxartUrl = (rel: string) => `/api/channels/${CHANNEL}/boxart?path=${encodeURIComponent(rel)}`;
 
+function openExternal(url: string) {
+  if (window.catodo?.openExternal) {
+    window.catodo.openExternal(url);
+    return;
+  }
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
 export default function ArcadeLauncher({ state }: { state: AppState }) {
   const [data, setData] = useState<ArcadeData | null>(null);
   const [selectedSystem, setSelectedSystem] = useState<string | null>(null);
   const [focused, setFocused] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  const [emulators, setEmulators] = useState<ArcadeEmulator[]>([]);
 
   // El backend avisa cuando tiene que bajar el core del sistema. Sin esto, la
   // primera partida de cada consola parece colgada durante la descarga.
@@ -117,6 +126,19 @@ export default function ArcadeLauncher({ state }: { state: AppState }) {
   }, []);
   const listRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .emulators(CHANNEL)
+      .then((list) => {
+        if (alive) setEmulators(list);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const load = useCallback(() => {
     fetch(`/api/channels/${CHANNEL}/state`)
@@ -299,6 +321,13 @@ export default function ArcadeLauncher({ state }: { state: AppState }) {
   const playing = state.arcade?.playing ?? false;
   const currentGame = state.arcade?.game as ArcadeGame | null | undefined;
   const error = state.arcade?.error;
+  const emulator = activeSystem
+    ? emulators.find(
+        (item) => item.system.toLowerCase() === activeSystem.name.toLowerCase(),
+      )
+    : null;
+  const emulatorNeedsAction =
+    emulator && (!emulator.installed || emulator.update_available);
 
   if (embedded) {
     return <EmbeddedPlayer data={data!} onStop={() => api.command(CHANNEL, "stop").then(load)} />;
@@ -360,6 +389,52 @@ export default function ArcadeLauncher({ state }: { state: AppState }) {
           {isGamesLevel ? "FLECHAS / ENTER PARA JUGAR · ESC VOLVER" : "FLECHAS / ENTER PARA ELEGIR CONSOLA"}
         </div>
       </div>
+
+      {emulatorNeedsAction && emulator && (
+        <div
+          style={{
+            margin: "0 32px 12px",
+            padding: "10px 14px",
+            borderRadius: "var(--radius-md)",
+            background: "color-mix(in srgb, var(--ch-arcade) 16%, transparent)",
+            border: "1px solid color-mix(in srgb, var(--ch-arcade) 45%, transparent)",
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            flexShrink: 0,
+            fontFamily: "var(--font-mono)",
+            fontSize: 12,
+            color: "var(--text)",
+          }}
+        >
+          <span style={{ flex: 1, minWidth: 0 }}>
+            {emulator.installed
+              ? `${emulator.name} ${emulator.version ?? ""} → ${
+                  emulator.latest ?? "nueva versión"
+                } disponible.`
+              : `${emulator.name} no está instalado para ${emulator.system.toUpperCase()}.`}
+          </span>
+          <button
+            type="button"
+            className="arcade-emulator-download"
+            onClick={() => openExternal(emulator.download_url)}
+            style={{
+              padding: "8px 14px",
+              border: "1px solid color-mix(in srgb, var(--ch-arcade) 60%, var(--border))",
+              borderRadius: 999,
+              background: "color-mix(in srgb, var(--ch-arcade) 18%, transparent)",
+              color: "var(--ch-arcade)",
+              fontFamily: "var(--font-mono)",
+              fontSize: 11,
+              letterSpacing: 0.8,
+              cursor: "pointer",
+              flexShrink: 0,
+            }}
+          >
+            {emulator.installed ? "ACTUALIZAR" : "DESCARGAR"}
+          </button>
+        </div>
+      )}
 
       {error && (
         <div

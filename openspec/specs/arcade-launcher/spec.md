@@ -80,6 +80,21 @@ El sistema SHALL lanzar el juego seleccionado en el core libretro embebido cuand
 - **WHEN** el emulador termina
 - **THEN** se publica `game_exited`, el canal deja de estar "jugando" y el launcher queda listo para elegir otro juego
 
+### Requirement: Detección de emuladores externos
+El sistema SHALL exponer el estado de los emuladores externos que necesita cada sistema: si el binario está instalado, su versión, la última versión publicada, si hay actualización y la URL oficial de descarga.
+
+#### Scenario: Emulador no instalado
+- **WHEN** el launcher abre un sistema que depende de un emulador externo y el binario no está en `PATH`
+- **THEN** muestra un aviso con una acción **DESCARGAR** que abre la página oficial del emulador
+
+#### Scenario: Actualización disponible
+- **WHEN** el emulador está instalado y la versión publicada es más nueva
+- **THEN** muestra un aviso con una acción **ACTUALIZAR** que abre la página oficial de releases
+
+#### Scenario: Partida en curso
+- **WHEN** hay un emulador externo corriendo
+- **THEN** la comprobación no ejecuta `--version` sobre la instancia activa y reporta la versión como desconocida sin bloquear
+
 ### Requirement: Configuración del canal
 El sistema SHALL permitir configurar el directorio de juegos y los emuladores.
 

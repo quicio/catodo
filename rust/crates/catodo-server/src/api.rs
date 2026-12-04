@@ -59,6 +59,10 @@ pub fn router(state: ServerState) -> Router {
         .route("/api/channels/{channel_id}/command", post(channel_command))
         .route("/api/channels/{channel_id}/episodes", get(channel_episodes))
         .route("/api/channels/{channel_id}/history", get(channel_history))
+        .route(
+            "/api/channels/{channel_id}/emulators",
+            get(channel_emulators),
+        )
         .route("/api/channels/flux/stream", get(crate::flux::api::stream))
         .route("/api/channels/flux/tracks", get(crate::flux::api::tracks))
         .route(
@@ -386,6 +390,19 @@ async fn channel_stream(
             Json(json!({ "detail": error.to_string() })),
         )
             .into_response(),
+    }
+}
+
+async fn channel_emulators(
+    State(state): State<ServerState>,
+    Path(channel_id): Path<String>,
+) -> Response {
+    let Some(channel) = state.manager.get(&channel_id).await else {
+        return not_found(format!("unknown channel: {channel_id}")).into_response();
+    };
+    match channel.emulators().await {
+        Some(value) => Json(value).into_response(),
+        None => not_found("channel has no emulator info").into_response(),
     }
 }
 

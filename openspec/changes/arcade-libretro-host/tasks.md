@@ -52,3 +52,9 @@
 - [x] 7.2 Pipeline propio de audio: `ffmpeg -f s16le → AAC fMP4` servido en `/api/channels/{id}/audio` (`-frag_duration 200000` porque sin video no hay keyframes).
 - [x] 7.3 Reproducción en el kiosko con **MediaSource** (`ArcadeAudio.tsx`): un `<audio src>` directo queda en readyState 0 con streams en vivo.
 - [ ] 7.4 Sincronía fina video/audio (hoy son dos streams independientes; el offset es de milisegundos pero no se corrige).
+
+## 8. Emuladores externos y PS3 (2026-12-04)
+
+- [x] 8.1 Detectar juegos de PS3 en carpeta (`PS3_GAME`), usar RPCS3 por defecto y expandir `{rom}` con espacios.
+- [x] 8.2 Exponer estado de emuladores (instalado, versión, última, actualización, URL) y mostrar DESCARGAR/ACTUALIZAR en el launcher.
+- [x] 8.3 Documentar memlock, instalación y actualización de RPCS3; validar GOW con RPCS3 0.0.44.

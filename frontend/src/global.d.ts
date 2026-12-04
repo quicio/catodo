@@ -4,6 +4,7 @@ declare global {
   interface Window {
     catodo?: {
       openLogin?: (url: string) => Promise<unknown>;
+      openExternal?: (url: string) => Promise<unknown>;
       pickDirectory?: (options?: {
         title?: string;
         defaultPath?: string;

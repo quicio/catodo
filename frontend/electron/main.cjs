@@ -10,6 +10,7 @@ const {
   session,
   components,
   dialog,
+  shell,
 } = require("electron");
 const path = require("path");
 const fs = require("fs");
@@ -893,6 +894,18 @@ ipcMain.on("insert-text", (_event, text) => {
   } catch (e) {
     fs.appendFileSync("/tmp/catodo-dev.log", "\n[INSERT-ERR] " + e + "\n");
   }
+});
+
+ipcMain.handle("open-external", async (_e, rawUrl) => {
+  let target;
+  try {
+    target = new URL(String(rawUrl));
+  } catch {
+    return false;
+  }
+  if (!/^https?:$/.test(target.protocol)) return false;
+  await shell.openExternal(target.toString());
+  return true;
 });
 
 ipcMain.handle("open-login", async (_e, rawUrl) => {

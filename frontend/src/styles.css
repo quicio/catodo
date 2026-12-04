@@ -720,6 +720,11 @@ video::cue {
 }
 
 /* --- Arcade: TV CRT del player --- */
+.arcade-emulator-download:focus-visible {
+  outline: 2px solid var(--ch-arcade);
+  outline-offset: 3px;
+}
+
 .arcade-stage {
   position: absolute;
   inset: 0;

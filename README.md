@@ -385,6 +385,9 @@ Config (`~/.local/share/catodo/config.json`):
   desde el escritorio/systemd, subí `LimitMEMLOCK=4G` en
   `/etc/systemd/system/user@.service.d/` (o en la unit de Cátodo) y reiniciá
   la sesión. Así se evita que RPCS3 muera con un segfault.
+- Cátodo comprueba si RPCS3 está instalado y si hay una versión nueva. Si falta
+  o está desactualizado, el launcher muestra **DESCARGAR** / **ACTUALIZAR** y
+  abre la página oficial de releases.
 - Mientras corre el emulador, el sistema se mantiene activo (no entra en screensaver).
 
 ### Player embebido y cores

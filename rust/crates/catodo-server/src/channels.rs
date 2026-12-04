@@ -92,6 +92,12 @@ pub trait Channel: Send + Sync {
     async fn history_state(&self) -> Value {
         json!({})
     }
+
+    /// Estado de emuladores externos (instalado/actualización) para canales que
+    /// dependen de un binario del sistema.
+    async fn emulators(&self) -> Option<Value> {
+        None
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]

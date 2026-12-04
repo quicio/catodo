@@ -444,6 +444,17 @@ export interface IptvPlaylistResult {
   bytes: number;
 }
 
+export interface ArcadeEmulator {
+  system: string;
+  name: string;
+  program: string;
+  installed: boolean;
+  version: string | null;
+  latest: string | null;
+  update_available: boolean;
+  download_url: string;
+}
+
 export const api = {
   health: () => request<{ status: string }>("/api/health"),
   version: () => request<{ version: string }>("/api/version"),
@@ -602,6 +613,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ command, ...extra }),
     }),
+  emulators: (id: string) =>
+    request<ArcadeEmulator[]>(`/api/channels/${id}/emulators`),
   volume: (level: number | "+" | "-") =>
     request<{ ok: boolean; volume: number }>(
       `/api/volume?level=${encodeURIComponent(String(level))}`,

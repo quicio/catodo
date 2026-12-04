@@ -132,7 +132,9 @@ Quedan abiertos `arcade-libretro-host`, `m1-release-and-rust-foundation`,
   PS3 va a `rpcs3 {rom}` por defecto y detecta carpetas con `PS3_GAME`. En Linux,
   si el `memlock` es menor a 2 GB se falla con instrucciones
   (`user@.service`/`limits.d`) en vez de dejar que RPCS3 muera; el cierre
-  anormal de un emulador externo publica `game_launch_failed`.
+  anormal de un emulador externo publica `game_launch_failed`. El launcher
+  consulta `/api/channels/arcade/emulators`, muestra DESCARGAR/ACTUALIZAR si
+  RPCS3 falta o está viejo y abre la página oficial.
 - Webviews Linux ocultan E-AC3/AC-3 en la detección de codecs: Electron no trae
   decodificador Dolby y Disney+ fallaba con error 83 al elegir E-AC3; así usa
   AAC. Sitios que sólo ofrezcan Dolby quedan sin audio.
@@ -269,7 +271,7 @@ navegador o Electron. Documentar cualquier atajo nuevo acá.
 | publish con `--clobber` | si el job falla a mitad quedan assets faltando | desde el fix sólo se suben archivos |
 | salida del kiosko | `⌘⇧Q` con confirmación + botón en Ajustes | no romper esos dos caminos |
 | tray client | Tauri 2 compila; el release empaqueta deb/AppImage/dmg (ADR-0015) | falta validar el binario y el pairing/WS en un escritorio real (12.6) |
-| Arcade pendiente | `arcade-libretro-host` 27/29 | medición fps/CPU y sincronía A/V fina |
+| Arcade pendiente | `arcade-libretro-host` 30/32 | medición fps/CPU y sincronía A/V fina |
 | cores libretro | buildbot publica sólo `latest`; el pin es por contenido | linux/x86_64 regenerado 2026-12-03 (requiere release); si vuelve a cambiar el nightly, regenerar `cores.lock.json` |
 | plataformas de cores | sólo `apple/osx/arm64` y `linux/x86_64` | agregar al lock con `scripts/update-cores.sh <plataforma>` |
 | Linux release autocontenido | `install.sh` (one-liner, sin deps ni compilar) | validar en una máquina limpia |

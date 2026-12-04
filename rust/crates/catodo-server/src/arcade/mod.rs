@@ -304,6 +304,49 @@ impl ArcadeChannel {
             .map(|session| session.shared())
     }
 
+    /// Emuladores externos conocidos, con versión instalada y última publicada.
+    /// La consulta a GitHub se cachea una hora; el binario local se comprueba
+    /// en cada llamada para que instalar/actualizar se refleje enseguida.
+    async fn emulator_status(&self) -> Value {
+        let (latest, download_url) = latest_rpcs3_release().await;
+        let playing = self.playing.load(Ordering::SeqCst);
+        let mut entries = Vec::new();
+        for (system, name) in [("ps3", "RPCS3")] {
+            let template = match self.external_template(system).await {
+                Some(template) => Some(template),
+                None => external_default_for(system).map(str::to_string),
+            };
+            let program = template
+                .as_deref()
+                .and_then(shlex::split)
+                .and_then(|argv| argv.into_iter().next())
+                .unwrap_or_else(|| "rpcs3".to_string());
+            let found = find_program(&program);
+            let installed = found.is_some();
+            let version = match &found {
+                // Con una partida abierta, `--version` se queda esperando a la
+                // instancia existente; no vale la pena bloquear el chequeo.
+                Some(path) if !playing => probe_emulator_version(path).await,
+                _ => None,
+            };
+            let update_available = match (&version, &latest) {
+                (Some(installed), Some(latest)) => !installed.starts_with(latest),
+                _ => false,
+            };
+            entries.push(json!({
+                "system": system,
+                "name": name,
+                "program": program,
+                "installed": installed,
+                "version": version,
+                "latest": latest,
+                "update_available": update_available,
+                "download_url": download_url,
+            }));
+        }
+        Value::Array(entries)
+    }
+
     async fn fetch_boxart(&self, rel: &str) -> anyhow::Result<()> {
         self.refresh().await;
         let Some(game) = self.find_game(rel).await else {
@@ -398,6 +441,10 @@ impl Channel for ArcadeChannel {
     async fn close(&self) -> anyhow::Result<()> {
         self.stop().await;
         Ok(())
+    }
+
+    async fn emulators(&self) -> Option<Value> {
+        Some(self.emulator_status().await)
     }
 
     async fn state(&self) -> anyhow::Result<Value> {
@@ -587,6 +634,124 @@ impl Channel for ArcadeChannel {
         }
         Ok(())
     }
+}
+
+fn rpcs3_release_repo() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "RPCS3/rpcs3-binaries-mac"
+    } else if cfg!(target_os = "windows") {
+        "RPCS3/rpcs3-binaries-win"
+    } else {
+        "RPCS3/rpcs3-binaries-linux"
+    }
+}
+
+fn find_program(program: &str) -> Option<PathBuf> {
+    let path = Path::new(program);
+    if path.components().count() > 1 {
+        return path.is_file().then(|| path.to_path_buf());
+    }
+    let paths = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&paths) {
+        let candidate = dir.join(program);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+        #[cfg(windows)]
+        {
+            let exe = dir.join(format!("{program}.exe"));
+            if exe.is_file() {
+                return Some(exe);
+            }
+        }
+    }
+    None
+}
+
+async fn probe_emulator_version(path: &Path) -> Option<String> {
+    let output = tokio::time::timeout(
+        Duration::from_secs(3),
+        Command::new(path)
+            .arg("--version")
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    let text = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let line = text.lines().find(|line| line.contains("RPCS3 "))?;
+    Some(
+        line.split("RPCS3 ")
+            .nth(1)?
+            .split_whitespace()
+            .next()?
+            .to_string(),
+    )
+}
+
+type LatestRelease = (Option<String>, String);
+type ReleaseCache = Option<(Instant, LatestRelease)>;
+static LATEST_RELEASE: Mutex<ReleaseCache> = Mutex::const_new(None);
+
+async fn latest_rpcs3_release() -> (Option<String>, String) {
+    const TTL: Duration = Duration::from_secs(3600);
+    let cached = {
+        let guard = LATEST_RELEASE.lock().await;
+        guard
+            .as_ref()
+            .filter(|(at, _)| at.elapsed() < TTL)
+            .map(|(_, value)| value.clone())
+    };
+    if let Some(value) = cached {
+        return value;
+    }
+    let value = fetch_latest_rpcs3_release().await;
+    *LATEST_RELEASE.lock().await = Some((Instant::now(), value.clone()));
+    value
+}
+
+async fn fetch_latest_rpcs3_release() -> (Option<String>, String) {
+    let fallback = "https://rpcs3.net/download".to_string();
+    let url = format!(
+        "https://api.github.com/repos/{}/releases/latest",
+        rpcs3_release_repo()
+    );
+    let response = match reqwest::Client::new()
+        .get(&url)
+        .header(reqwest::header::USER_AGENT, "catodo")
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+    {
+        Ok(response) if response.status().is_success() => response,
+        _ => return (None, fallback),
+    };
+    let value: Value = match response.json().await {
+        Ok(value) => value,
+        Err(_) => return (None, fallback),
+    };
+    let latest = value
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            value
+                .get("tag_name")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        });
+    let download = value
+        .get("html_url")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .unwrap_or(fallback);
+    (latest, download)
 }
 
 /// Emuladores externos que se usan cuando el sistema no tiene core libretro.
