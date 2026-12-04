@@ -25,16 +25,16 @@ En esta máquina (macOS arm64) se desarrolla el target Linux (`systemd/`,
 | quality gate completo | **verde** | `./scripts/check.sh` |
 | typecheck frontend | limpio | `npm run typecheck` |
 | workspace Rust | 3 crates, 43 archivos `.rs`, 19.724 líneas | `find rust/crates -name '*.rs' \| xargs cat \| wc -l` |
-| frontend | 56 archivos `.ts/.tsx`, 17.546 líneas | `find frontend/src …` |
-| specs | 36 capacidades en `openspec/specs/` | `ls openspec/specs` |
-| changes activos | 6 en `openspec/changes/` | `ls openspec/changes \| grep -v archive` |
+| frontend | 58 archivos `.ts/.tsx`, 17.721 líneas | `find frontend/src …` |
+| specs | 39 capacidades en `openspec/specs/` | `ls openspec/specs` |
+| changes activos | 5 en `openspec/changes/` | `ls openspec/changes \| grep -v archive` |
 | versión | `0.20.0` | `cat VERSION` |
 | rama | `main`, al día con `origin/main` | `git log --oneline` |
 
 Los changes `channel-catalog-and-config`, `emission-channels`, `channel-menu`,
-`webview-background-audio`, `custom-shortcuts` e `iptv-channel` se archivaron el
-2026-12-03 y sus specs se sincronizaron a `openspec/specs/`. Quedan abiertos
-`flux-channel`, `arcade-libretro-host`, `m1-release-and-rust-foundation`,
+`webview-background-audio`, `custom-shortcuts`, `iptv-channel` y `flux-channel`
+se archivaron el 2026-12-03 y sus specs se sincronizaron a `openspec/specs/`.
+Quedan abiertos `arcade-libretro-host`, `m1-release-and-rust-foundation`,
 `packaged-widevine`, `public-domain-tunnel` y `add-system-tray-client`.
 
 ### Backend Rust y retiro de Python
@@ -94,7 +94,7 @@ Los changes `channel-catalog-and-config`, `emission-channels`, `channel-menu`,
   del lanzador, `release.yml` atómico desde un draft, auto-merge del PR de
   release cuando CI pasa, y CI que salta frontend/Rust en PRs de release para
   no gastar runners macOS.
-- Flux (primer corte): canal nativo `flux` (tipo `flux`) registrado en
+- Flux: canal nativo `flux` (tipo `flux`) registrado en
   `build_default_channels`, con vista propia, onboarding, catálogos, búsqueda,
   fichas, episodios, subtítulos y reproducción directa HTTP, HLS o P2P. Las
   Fuentes viven en `flux_sources.json`, se instalan/validan por manifest y se
@@ -108,8 +108,10 @@ Los changes `channel-catalog-and-config`, `emission-channels`, `channel-menu`,
   del stream; el player permite cambiarlas y extrae subtítulos embebidos como
   WebVTT. Flux comparte las skins de Media (`catodo:media-skin:v2`). Los límites
   `flux_cache_dir`/`flux_cache_max_gb`/`flux_max_peers`/`flux_seed_enabled` son
-  local-only. `.torrent` upload, LRU de caché, paridad completa de eventos y
-  extracción del chrome de Media quedan para la próxima etapa.
+  local-only. Media y Flux comparten `PlayerPanel`, skins y formatos; el
+  subtítulo elegido sobrevive al empezar la reproducción y los `.srt` en
+  UTF-16/Latin-1 se convierten a WebVTT. `.torrent` upload, LRU de caché y
+  paridad completa de eventos quedan para la próxima etapa.
 - Atajos: `Tab` menú vertical, `Alt+C` + número para salto
   arbitrario, `Shift+C` abre Ajustes como drawer sobre cualquier canal sin
   desmontarlo (los webviews lo reenvían si el foco no está en un input), y
@@ -258,7 +260,6 @@ navegador o Electron. Documentar cualquier atajo nuevo acá.
 | publish con `--clobber` | si el job falla a mitad quedan assets faltando | desde el fix sólo se suben archivos |
 | salida del kiosko | `⌘⇧Q` con confirmación + botón en Ajustes | no romper esos dos caminos |
 | tray client | `clients/tray/` (Tauri) no se compila ni distribuye; las 38 tareas marcadas son stale (hablan de `backend/catodo/modes.py`) | integrarlo al pipeline o archivar el change; no archivar hasta compilarlo |
-| Flux pendiente | `flux-channel` 52/53 | falta 6.7: extraer `PlayerChrome`/skins de `MediaChannel` |
 | Arcade pendiente | `arcade-libretro-host` 22/29 | savestates UI, test real SNES/GB, fps/CPU, sincronía A/V fina |
 | cores libretro | buildbot publica sólo `latest`; el pin es por contenido | si cambia el nightly, regenerar `cores.lock.json` y publicar release |
 | plataformas de cores | sólo `apple/osx/arm64` y `linux/x86_64` | agregar al lock con `scripts/update-cores.sh <plataforma>` |

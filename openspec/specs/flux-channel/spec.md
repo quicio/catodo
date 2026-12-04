@@ -1,0 +1,243 @@
+# flux-channel Specification
+
+## Purpose
+
+Define el canal Flux: descubrimiento por addons, selección de fuentes, magnet manual, reproducción y estados de error dentro del kiosko.
+
+## Requirements
+
+### Requirement: Flux channel registration and empty state
+
+The system SHALL register a built-in channel with id `flux`, name `Flux` and type `flux`. It SHALL open without network access or addon sources and SHALL present an onboarding state explaining how to add a source or paste a magnet.
+
+#### Scenario: Fresh installation
+
+- **WHEN** no addon sources or magnets have been configured
+- **THEN** `GET /api/channels` lists Flux and opening it shows onboarding instead of an error.
+
+#### Scenario: Open without sources
+
+- **WHEN** the operator opens Flux with zero sources
+- **THEN** the channel state reports empty sources, no selection and no playback.
+
+#### Scenario: No bundled content
+
+- **WHEN** Cátodo is installed from the repository or a release
+- **THEN** Flux ships with no addons, catalogs, indexers or magnets preconfigured.
+
+### Requirement: Discovery flow
+
+Flux SHALL expose enabled-addon catalogs, a search entry point, metadata details and, when present, seasons and episodes. Each result SHALL identify its addon, type and catalog. Loading, empty and per-addon error states SHALL be visible without blocking the rest of the channel.
+
+#### Scenario: Browse catalogs
+
+- **WHEN** the operator opens Flux with enabled sources
+- **THEN** the available catalogs are listed by addon and can be opened.
+
+#### Scenario: Search across sources
+
+- **WHEN** the operator searches for a term
+- **THEN** Flux queries every enabled search-capable addon and groups the results by addon.
+
+#### Scenario: Open a meta with episodes
+
+- **WHEN** the selected meta contains series videos
+- **THEN** Flux shows seasons and episodes and allows requesting streams for a video id.
+
+#### Scenario: Empty or failed discovery
+
+- **WHEN** a catalog or search returns no results or one addon fails
+- **THEN** Flux shows the empty or degraded state and other addons' results remain usable.
+
+### Requirement: Source list and playback selection
+
+Flux SHALL present normalized streams with addon, title, description, quality or language hints when available, and SHALL classify each as direct or torrent. Selecting a playable source SHALL start playback; unsupported sources SHALL not be offered.
+
+#### Scenario: Play a direct source
+
+- **WHEN** the operator selects a stream with an HTTP(S) URL
+- **THEN** Flux starts playback through the stream resolver without starting the torrent engine.
+
+#### Scenario: Play a torrent source
+
+- **WHEN** the operator selects a stream with an info hash
+- **THEN** Flux asks the torrent engine to resolve it and starts playback when the initial buffer is ready.
+
+#### Scenario: Switch source
+
+- **WHEN** playback is active and the operator selects another source
+- **THEN** the previous stream or torrent is cancelled and the new source starts from the current playback position when possible.
+
+#### Scenario: Unsupported source
+
+- **WHEN** a stream has no playable URL, info hash or supported target
+- **THEN** Flux hides it or marks it unsupported and keeps the other streams selectable.
+
+### Requirement: Manual magnet playback
+
+Flux SHALL accept a manually pasted magnet URI, validate it, resolve its metadata and let the operator choose a file before playback.
+
+#### Scenario: Valid manual magnet
+
+- **WHEN** the operator pastes a valid magnet
+- **THEN** Flux resolves the metadata, lists the files and plays the selected video file.
+
+#### Scenario: Invalid manual magnet
+
+- **WHEN** the operator pastes an invalid magnet
+- **THEN** Flux shows a validation error and does not start the torrent engine.
+
+#### Scenario: Choose a file
+
+- **WHEN** the resolved torrent contains multiple video files
+- **THEN** Flux lets the operator choose one before playback.
+
+### Requirement: Player integration
+
+Flux SHALL reuse the existing media player chrome for play/pause, seek, volume, fullscreen, picture-in-picture where available, subtitles and control auto-hide. It SHALL show buffering, torrent progress and actionable errors without leaving the channel.
+
+#### Scenario: Seek during torrent playback
+
+- **WHEN** the operator seeks in a torrent-backed stream
+- **THEN** the player shows the buffering state and resumes at the requested position when the data is available.
+
+#### Scenario: Seek in a remuxed stream
+
+- **WHEN** the operator seeks in a transcoded or remuxed stream
+- **THEN** the progress bar uses the container duration reported by ffprobe instead of the `<video>` duration (which is `Infinity` for piped fMP4), and seeking restarts the remux at the requested position.
+
+#### Scenario: Select addon subtitle
+
+- **WHEN** the operator selects a subtitle returned by an addon
+- **THEN** the player renders the converted WebVTT track and keeps it selected for the session.
+
+#### Scenario: Playback error
+
+- **WHEN** the stream fails to open or stalls beyond the timeout
+- **THEN** Flux shows the reason with retry and back actions, and the channel remains usable.
+
+#### Scenario: Back from playback
+
+- **WHEN** the operator leaves playback
+- **THEN** Flux stops the active stream or torrent and returns to the source list, preserving the selected meta.
+
+### Requirement: Streaming Home
+
+Flux SHALL present its Home as a streaming surface with a spotlight, a recently
+watched row and horizontal rows for configured catalogs. The full catalog grid
+SHALL live behind a `Ver todos los catálogos` action. The operator SHALL persist
+which catalogs appear and how many items each row shows, up to 8 rows and 6–24
+items, defaulting to the first four enabled catalogs.
+
+#### Scenario: Configured rows
+
+- **WHEN** the operator selects Netflix movies and series in the Flux settings
+- **THEN** the Home shows a Netflix movie row and a Netflix series row, each with the configured item count.
+
+#### Scenario: Empty selection
+
+- **WHEN** the operator removes every catalog from the Home configuration
+- **THEN** the Home shows no catalog rows and offers a shortcut to choose catalogs again.
+
+#### Scenario: Default rows
+
+- **WHEN** no Home configuration has been saved and several catalogs are available
+- **THEN** the first four enabled catalogs become the initial rows.
+
+#### Scenario: Open the full catalog index
+
+- **WHEN** the operator activates `Ver todos los catálogos`
+- **THEN** Flux shows the full catalog grid with a way back to the Home.
+
+### Requirement: Catalog pagination
+
+When the selected catalog declares the `skip` extra, Flux SHALL expose whether
+more items are available and SHALL append the next page with `skip=N` without
+duplicating items. Catalogs that do not declare `skip` SHALL be considered
+complete after the first response.
+
+#### Scenario: Load more from a paginated catalog
+
+- **WHEN** a catalog exposes `skip` and returns a full first page
+- **THEN** Flux offers `Cargar más` and appending the next page increases the item count without duplicates.
+
+#### Scenario: Catalog without pagination
+
+- **WHEN** a catalog does not expose `skip`
+- **THEN** Flux does not offer to load more and treats the first page as complete.
+
+### Requirement: Recently watched
+
+Flux SHALL persist a recently watched history from progress updates, including
+addon, type, title id, video/episode id, season/episode, title, artwork,
+position, duration, watched flag and update time. It SHALL deduplicate by
+title, keeping the latest episode for series, SHALL return at most 20 entries
+newest-first, and SHALL let the operator reopen the saved title and episode from
+the Home row.
+
+#### Scenario: Watch a movie and return later
+
+- **WHEN** playback saves progress for a movie
+- **THEN** the movie appears in `Últimos vistos` with its progress and opening it returns to the saved position.
+
+#### Scenario: Series keeps the latest episode
+
+- **WHEN** several episodes of the same series have been watched
+- **THEN** the history contains only the most recent episode of that series.
+
+#### Scenario: Watched entry
+
+- **WHEN** a title reaches 95% or ends
+- **THEN** its history entry is marked watched and remains available without a progress bar.
+
+### Requirement: Progress and resume
+
+Flux SHALL persist playback position per addon, type, meta id and video id, save it on pause, seek, close and periodically during playback, and offer to resume. It SHALL mark an item watched at 95% and SHALL bound the number of persisted entries.
+
+#### Scenario: Resume after restart
+
+- **WHEN** an item was stopped partway and Cátodo restarts
+- **THEN** selecting the same item reports the saved position and the player resumes there.
+
+#### Scenario: Watched item
+
+- **WHEN** playback reaches 95% or ends
+- **THEN** the item is marked watched and a later open starts from the beginning.
+
+#### Scenario: Bounded progress
+
+- **WHEN** many items have saved positions
+- **THEN** the persisted collection is capped according to the Flux configuration.
+
+### Requirement: Opaque stream handles
+
+The player SHALL request Flux media through an opaque handle issued by the channel state, not through an arbitrary URL. A handle SHALL expire when the selection changes or the channel closes, and tampered or expired handles SHALL be rejected.
+
+#### Scenario: Valid handle
+
+- **WHEN** the player requests the stream for the currently selected source using its handle
+- **THEN** Flux resolves it through the stream manager and returns the media.
+
+#### Scenario: Tampered handle
+
+- **WHEN** a client requests a stream with an unknown, modified or expired handle
+- **THEN** the response is `404` and no outbound request or torrent action is performed.
+
+#### Scenario: Raw URL is not a handle
+
+- **WHEN** a client passes an arbitrary external URL where a Flux handle is expected
+- **THEN** the request is rejected without fetching that URL.
+
+### Requirement: Channel switching and cleanup
+
+Switching away from Flux or closing the channel SHALL stop the active direct stream, remux process or torrent, save progress and release its resources without affecting other channels.
+
+#### Scenario: Switch channel during torrent playback
+
+- **WHEN** the operator opens another channel while a Flux torrent is playing
+- **THEN** Flux saves progress, cancels the stream and releases the torrent resources.
+
+#### Scenario: Reopen Flux
+
+- **WHEN** the operator returns to Flux after switching away
+- **THEN** the channel opens in discovery state with the previous selection available and no stale playback process.

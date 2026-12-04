@@ -60,7 +60,7 @@
 - [x] 6.4 Implementar catálogos, búsqueda, ficha, episodios y lista de fuentes; verificar con el addon falso y estados vacío/degradado.
 - [x] 6.5 Implementar la sección Fuentes en Ajustes (alta, test, toggle, orden, borrado y límites); verificar typecheck y persistencia tras recargar.
 - [x] 6.6 Implementar buffering, peers, progreso, errores, retry y back durante la reproducción; verificar con un torrent de fixture y un stream directo.
-- [ ] 6.7 Extraer `PlayerChrome`/skins/formatos de `MediaChannel` de forma behavior-preserving y usarlo en Flux; verificar typecheck y regresión visual de Media a 1280×720 y 854×480.
+- [x] 6.7 Extraer `PlayerChrome`/skins/formatos de `MediaChannel` de forma behavior-preserving y usarlo en Flux; verificar typecheck y regresión visual de Media a 1280×720 y 854×480.
 - [x] 6.8 Integrar subtítulos, progreso y resume en el player de Flux; verificar selección de pista, reanudación y marcado de visto.
 - [x] 6.9 Revisar tema, iconos, foco y navegación con gamepad en Flux; verificar que no hay colores/fuentes hardcodeados y que el foco es visible.
 
