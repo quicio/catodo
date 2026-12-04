@@ -645,9 +645,9 @@ fn rpcs3_memlock_error(program: &str) -> Option<String> {
         }
         Some(format!(
             "RPCS3 necesita memlock de 2 GB y el límite actual es {} MB. \
-             Agregá `* soft memlock unlimited` y `* hard memlock unlimited` en \
-             /etc/security/limits.d/99-rpcs3.conf, y reiniciá la sesión \
-             (o usá LimitMEMLOCK=infinity si Cátodo corre como servicio).",
+             En escritorio, subí `LimitMEMLOCK=4G` en \
+             /etc/systemd/system/user@.service.d/ (o en la unit de Cátodo); \
+             para shells PAM también sirve limits.d. Reiniciá la sesión.",
             bytes / (1024 * 1024)
         ))
     }

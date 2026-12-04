@@ -130,9 +130,9 @@ Quedan abiertos `arcade-libretro-host`, `m1-release-and-rust-foundation`,
   controlan el render. GUARDAR/CARGAR serializan el slot 1 y el launcher avisa
   mientras baja un core. Sistemas sin core libretro usan el emulador externo:
   PS3 va a `rpcs3 {rom}` por defecto y detecta carpetas con `PS3_GAME`. En Linux,
-  si el `memlock` es menor a 2 GB se falla con instrucciones en vez de dejar que
-  RPCS3 muera; el cierre anormal de un emulador externo publica
-  `game_launch_failed`.
+  si el `memlock` es menor a 2 GB se falla con instrucciones
+  (`user@.service`/`limits.d`) en vez de dejar que RPCS3 muera; el cierre
+  anormal de un emulador externo publica `game_launch_failed`.
 - Webviews Linux ocultan E-AC3/AC-3 en la detección de codecs: Electron no trae
   decodificador Dolby y Disney+ fallaba con error 83 al elegir E-AC3; así usa
   AAC. Sitios que sólo ofrezcan Dolby quedan sin audio.
