@@ -2881,71 +2881,6 @@ html[data-glow="on"] .vol-hud {
   flex-wrap: wrap;
 }
 
-.flux-side-panel {
-  position: absolute;
-  right: clamp(16px, 2.4vw, 28px);
-  bottom: clamp(92px, 15vh, 128px);
-  z-index: 5;
-  width: min(360px, 86vw);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.flux-panel-tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 2px;
-}
-
-.flux-panel-tab {
-  flex: 1;
-  padding: 7px 4px;
-  border: none;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.6px;
-  cursor: pointer;
-}
-
-.flux-panel-body {
-  display: flex;
-  flex-direction: column;
-  max-height: 42vh;
-  overflow-y: auto;
-}
-
-.flux-panel-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 10px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.flux-panel-option:hover,
-.flux-panel-option.active {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-.flux-panel-empty {
-  padding: 14px 8px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--text-dim);
-}
-
 .flux-player-buffering {
   position: absolute;
   inset: 0;
@@ -2981,10 +2916,6 @@ html[data-glow="on"] .vol-hud {
 
   .flux-utilities .flux-control:nth-last-child(-n + 2) {
     display: none;
-  }
-
-  .flux-side-panel {
-    bottom: 86px;
   }
 }
 

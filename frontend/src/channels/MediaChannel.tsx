@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 import { Icon, type IconName } from "../icons";
 import Anime4KCanvas from "../webgl/Anime4KCanvas";
-import { MEDIA_SKIN_KEY, MEDIA_SKINS, UI, type MediaSkin } from "../media/skins";
+import { MEDIA_SKINS, UI, useMediaSkin, type MediaSkin } from "../media/skins";
+import { formatClock, formatRate } from "../media/formats";
+import {
+  PlayerPanel,
+  PlayerPanelEmpty,
+  PlayerPanelOption,
+  type PlayerPanelTab,
+} from "../media/PlayerChrome";
 
 interface Episode {
   path: string;
@@ -143,10 +150,11 @@ type PanelTab = "audio" | "subs" | "speed";
 
 const MEDIA_RATE_KEY = "catodo:media-rate";
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
-
-function formatRate(rate: number): string {
-  return `${Number.isInteger(rate) ? rate.toFixed(1) : String(rate)}×`;
-}
+const PANEL_TABS: PlayerPanelTab[] = [
+  { id: "audio", label: "Audio" },
+  { id: "subs", label: "Subtítulos" },
+  { id: "speed", label: "Velocidad" },
+];
 
 export default function MediaChannel({
   channelId,
@@ -158,6 +166,7 @@ export default function MediaChannel({
   onHome?: () => void;
 }) {
   const [state, setState] = useState<MediaState | null>(null);
+  const { skin, setSkin } = useMediaSkin();
   const [showList, setShowList] = useState(false);
   const [key, setKey] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -178,16 +187,6 @@ export default function MediaChannel({
   });
   const [preparing, setPreparing] = useState<"episode" | "audio" | null>("episode");
   const [playbackError, setPlaybackError] = useState(false);
-  const [skinId, setSkinId] = useState(() => {
-    try {
-      const stored = window.localStorage.getItem(MEDIA_SKIN_KEY);
-      return MEDIA_SKINS.some((entry) => entry.id === stored)
-        ? (stored as string)
-        : MEDIA_SKINS[0].id;
-    } catch {
-      return MEDIA_SKINS[0].id;
-    }
-  });
   const [volumeDraft, setVolumeDraft] = useState(volume);
   const [compact, setCompact] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -198,7 +197,6 @@ export default function MediaChannel({
   const lastVolumeRef = useRef(volume > 0 ? volume : 50);
   const volumeTimerRef = useRef<number | null>(null);
   const volumeDraggingRef = useRef(false);
-  const skin = MEDIA_SKINS.find((entry) => entry.id === skinId) ?? MEDIA_SKINS[0];
 
   const chApi = (suffix: string) => `/api/channels/${channelId}${suffix}`;
 
@@ -335,15 +333,6 @@ export default function MediaChannel({
       window.localStorage.setItem(MEDIA_RATE_KEY, String(playbackRate));
     } catch {}
   }, [playbackRate, key]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(MEDIA_SKIN_KEY, skinId);
-      window.dispatchEvent(
-        new CustomEvent("catodo:media-skin-changed", { detail: { id: skinId } }),
-      );
-    } catch {}
-  }, [skinId]);
 
   useEffect(() => {
     const update = () => setCompact(window.innerWidth < 1000 || window.innerHeight < 620);
@@ -624,7 +613,7 @@ export default function MediaChannel({
             }}
           >
             <Icon name="play" size={9} strokeWidth={2} color={skin.dim} />
-            {fmtTime(episode.position_seconds)}
+            {formatClock(episode.position_seconds)}
           </span>
         ) : null}
       </button>
@@ -665,80 +654,6 @@ export default function MediaChannel({
       </div>
       {series.seasons.map(seasonBlock)}
     </div>
-  );
-
-  const panelOption = (
-    key: string,
-    label: string,
-    active: boolean,
-    onClick: () => void,
-    meta?: string,
-  ) => (
-    <button
-      key={key}
-      type="button"
-      className="media-menu-option"
-      onClick={onClick}
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 8,
-        width: "100%",
-        padding: "9px 10px",
-        border: "none",
-        borderRadius: "var(--radius-md)",
-        background: active ? skin.menu.active : "transparent",
-        color: skin.text,
-        fontSize: "clamp(11px, 1.3vh, 13px)",
-        textAlign: "left",
-        cursor: "pointer",
-      }}
-    >
-      <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>
-        {label}
-      </span>
-      {meta && (
-        <span
-          style={{
-            flexShrink: 0,
-            fontFamily: "var(--font-mono)",
-            fontSize: 9,
-            color: skin.dim,
-          }}
-        >
-          {meta}
-        </span>
-      )}
-      {active && (
-        <Icon name="check" size={14} strokeWidth={2} color={skin.accent} />
-      )}
-    </button>
-  );
-
-  const panelTab = (id: PanelTab, label: string) => (
-    <button
-      key={id}
-      type="button"
-      onClick={() => {
-        setPanel(id);
-        setSkinMenuOpen(false);
-      }}
-      style={{
-        flex: 1,
-        padding: "8px 0",
-        border: "none",
-        borderBottom: `2px solid ${panel === id ? skin.accent : "transparent"}`,
-        background: "transparent",
-        color: panel === id ? skin.accent : skin.dim,
-        fontFamily: skin.labelFont,
-        fontSize: UI.smallFont,
-        letterSpacing: skin.labelSpacing,
-        textTransform: "uppercase",
-        cursor: "pointer",
-      }}
-    >
-      {label}
-    </button>
   );
 
   const utilityButton = (
@@ -1073,7 +988,7 @@ export default function MediaChannel({
                       aria-selected={active}
                       className="media-skin-option"
                       onClick={() => {
-                        setSkinId(entry.id);
+                        setSkin(entry.id);
                         setSkinMenuOpen(false);
                         setControlsVisible(true);
                       }}
@@ -1317,7 +1232,7 @@ export default function MediaChannel({
             marginBottom: "clamp(8px, 1.4vh, 14px)",
           }}
         >
-          <span style={timeStyle}>{fmtTime(progress * duration)}</span>
+          <span style={timeStyle}>{formatClock(progress * duration)}</span>
           <div
             style={{
               position: "relative",
@@ -1368,7 +1283,7 @@ export default function MediaChannel({
               />
             ))}
           </div>
-          <span style={timeStyle}>{fmtTime(duration)}</span>
+          <span style={timeStyle}>{formatClock(duration)}</span>
         </div>
 
         {/* Fila de controles */}
@@ -1524,99 +1439,74 @@ export default function MediaChannel({
 
         {/* Panel lateral Audio / Subtítulos / Velocidad */}
         {panel && (
-          <div
-            style={{
-              position: "absolute",
-              right: 0,
-              bottom: "calc(100% + 12px)",
-              width: UI.menuWidth,
-              maxHeight: "min(50vh, 420px)",
-              display: "flex",
-              flexDirection: "column",
-              padding: 6,
-              background: skin.menu.background,
-              border: skin.menu.border,
-              borderRadius: skin.panel.radius,
-              boxShadow: "0 12px 40px rgba(0,0,0,0.65)",
-              backdropFilter: skin.panel.backdrop,
-              zIndex: 20,
+          <PlayerPanel
+            skin={skin}
+            tabs={PANEL_TABS}
+            activeTab={panel}
+            onTab={(id) => {
+              setPanel(id as PanelTab);
+              setSkinMenuOpen(false);
             }}
           >
-            <div
-              style={{
-                display: "flex",
-                flexShrink: 0,
-                borderBottom: `1px solid ${skin.menu.border}`,
-                marginBottom: 6,
-              }}
-            >
-              {panelTab("audio", "Audio")}
-              {panelTab("subs", "Subtítulos")}
-              {panelTab("speed", "Velocidad")}
-            </div>
-            <div
-              className="media-episode-list-scroll"
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 2,
-                overflowY: "auto",
-              }}
-            >
-              {panel === "audio" &&
-                (audioTracks.length > 0 ? (
-                  audioTracks.map((track) =>
-                    panelOption(
-                      `audio-${track.ordinal}`,
-                      `${languageName(track.language)}${track.title ? ` (${track.title})` : ""}`,
-                      selectedAudio?.ordinal === track.ordinal,
-                      () => selectAudio(track.ordinal),
-                      [track.codec?.toUpperCase(), track.channels ? `${track.channels}ch` : ""]
-                        .filter(Boolean)
-                        .join(" · "),
-                    ),
-                  )
-                ) : (
-                  <div style={{ padding: "12px 10px", fontSize: 11, color: skin.dim }}>
-                    Sin pistas de audio
-                  </div>
+            {panel === "audio" &&
+              (audioTracks.length > 0 ? (
+                audioTracks.map((track) => (
+                  <PlayerPanelOption
+                    key={`audio-${track.ordinal}`}
+                    skin={skin}
+                    label={`${languageName(track.language)}${
+                      track.title ? ` (${track.title})` : ""
+                    }`}
+                    active={selectedAudio?.ordinal === track.ordinal}
+                    onClick={() => selectAudio(track.ordinal)}
+                    meta={[
+                      track.codec?.toUpperCase(),
+                      track.channels ? `${track.channels}ch` : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  />
+                ))
+              ) : (
+                <PlayerPanelEmpty key="audio-empty" skin={skin}>
+                  Sin pistas de audio
+                </PlayerPanelEmpty>
+              ))}
+            {panel === "subs" && (
+              <>
+                <PlayerPanelOption
+                  key="subs-off"
+                  skin={skin}
+                  label="Apagados"
+                  active={!selectedSubtitle}
+                  onClick={() => selectSubtitle(null)}
+                />
+                {subtitleTracks.map((track) => (
+                  <PlayerPanelOption
+                    key={`subs-${track.ordinal}`}
+                    skin={skin}
+                    label={subtitleTrackLabel(track)}
+                    active={selectedSubtitle?.ordinal === track.ordinal}
+                    onClick={() => selectSubtitle(track.ordinal)}
+                  />
                 ))}
-              {panel === "subs" &&
-                [
-                  panelOption("subs-off", "Apagados", !selectedSubtitle, () =>
-                    selectSubtitle(null),
-                  ),
-                  ...subtitleTracks.map((track) =>
-                    panelOption(
-                      `subs-${track.ordinal}`,
-                      subtitleTrackLabel(track),
-                      selectedSubtitle?.ordinal === track.ordinal,
-                      () => selectSubtitle(track.ordinal),
-                    ),
-                  ),
-                ]}
-              {panel === "speed" &&
-                RATES.map((rate) =>
-                  panelOption(
-                    `speed-${rate}`,
-                    formatRate(rate),
-                    playbackRate === rate,
-                    () => chooseRate(rate),
-                  ),
-                )}
-            </div>
-          </div>
+              </>
+            )}
+            {panel === "speed" &&
+              RATES.map((rate) => (
+                <PlayerPanelOption
+                  key={`speed-${rate}`}
+                  skin={skin}
+                  label={formatRate(rate)}
+                  active={playbackRate === rate}
+                  onClick={() => chooseRate(rate)}
+                />
+              ))}
+          </PlayerPanel>
         )}
       </div>
     </div>
   );
-}
-
-function fmtTime(sec: number): string {
-  if (!isFinite(sec) || sec < 0) sec = 0;
-  const m = Math.floor(sec / 60);
-  const s = Math.floor(sec % 60);
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 function CtrlBtn({

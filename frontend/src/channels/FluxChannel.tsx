@@ -13,6 +13,13 @@ import {
 } from "../api/client";
 import { Icon } from "../icons";
 import { UI, useMediaSkin } from "../media/skins";
+import { formatPlaybackTime, formatRate } from "../media/formats";
+import {
+  PlayerPanel,
+  PlayerPanelEmpty,
+  PlayerPanelOption,
+  type PlayerPanelTab,
+} from "../media/PlayerChrome";
 
 function openFuentes() {
   window.dispatchEvent(new Event("catodo:open-settings"));
@@ -88,17 +95,11 @@ function audioLabel(track: FluxAudioTrack): string {
 }
 
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
-
-function formatTime(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
-  const total = Math.floor(seconds);
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const secs = total % 60;
-  return hours > 0
-    ? `${hours}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
-    : `${minutes}:${String(secs).padStart(2, "0")}`;
-}
+const PANEL_TABS: PlayerPanelTab[] = [
+  { id: "audio", label: "Audio" },
+  { id: "subs", label: "Subtítulos" },
+  { id: "speed", label: "Velocidad" },
+];
 
 function Player({
   state,
@@ -314,24 +315,6 @@ function Player({
     } catch {}
   };
 
-  const panelTab = (id: "audio" | "subs" | "speed", label: string) => (
-    <button
-      key={id}
-      type="button"
-      className="flux-panel-tab"
-      style={{
-        color: panel === id ? skin.accent : skin.dim,
-        borderBottomColor: panel === id ? skin.accent : "transparent",
-      }}
-      onClick={() => {
-        setPanel(id);
-        wake();
-      }}
-    >
-      {label}
-    </button>
-  );
-
   const selectedSubtitleLabel =
     subtitleSelection === "off"
       ? "Apagados"
@@ -440,110 +423,81 @@ function Player({
       )}
 
       {panel && (
-        <div
-          className="flux-side-panel"
+        <PlayerPanel
+          skin={skin}
+          tabs={PANEL_TABS}
+          activeTab={panel}
+          onTab={(id) => {
+            setPanel(id as "audio" | "subs" | "speed");
+            wake();
+          }}
           style={{
-            background: skin.panel.background,
-            border: skin.panel.border,
-            borderRadius: skin.panel.radius,
-            boxShadow: skin.panel.shadow,
-            backdropFilter: skin.panel.backdrop,
+            right: "clamp(16px, 2.4vw, 28px)",
+            bottom: "clamp(92px, 15vh, 128px)",
+            width: "min(360px, 86vw)",
           }}
         >
-          <div className="flux-panel-tabs">
-            {panelTab("audio", "Audio")}
-            {panelTab("subs", "Subtítulos")}
-            {panelTab("speed", "Velocidad")}
-          </div>
-          <div className="flux-panel-body">
-            {panel === "audio" &&
-              (tracks?.audio.length ? (
-                <>
-                  <button
-                    type="button"
-                    className={`flux-panel-option ${state.selected_audio === null ? "active" : ""}`}
-                    style={{ color: state.selected_audio === null ? skin.accent : skin.text }}
-                    onClick={() => changeAudio(null)}
-                  >
-                    Original
-                    {state.selected_audio === null && <Icon name="check" size={14} color="currentColor" />}
-                  </button>
-                  {tracks.audio.map((track) => (
-                    <button
-                      key={track.index}
-                      type="button"
-                      className={`flux-panel-option ${
-                        state.selected_audio === track.index ? "active" : ""
-                      }`}
-                      style={{
-                        color:
-                          state.selected_audio === track.index ? skin.accent : skin.text,
-                      }}
-                      onClick={() => changeAudio(track.index)}
-                    >
-                      {audioLabel(track)}
-                      {state.selected_audio === track.index && (
-                        <Icon name="check" size={14} color="currentColor" />
-                      )}
-                    </button>
-                  ))}
-                </>
-              ) : (
-                <div className="flux-panel-empty">Sin pistas de audio alternativas.</div>
+          {panel === "audio" &&
+            (tracks?.audio.length ? (
+              <>
+                <PlayerPanelOption
+                  key="audio-original"
+                  skin={skin}
+                  label="Original"
+                  active={state.selected_audio === null}
+                  onClick={() => changeAudio(null)}
+                />
+                {tracks.audio.map((track) => (
+                  <PlayerPanelOption
+                    key={`audio-${track.index}`}
+                    skin={skin}
+                    label={audioLabel(track)}
+                    active={state.selected_audio === track.index}
+                    onClick={() => changeAudio(track.index)}
+                  />
+                ))}
+              </>
+            ) : (
+              <PlayerPanelEmpty key="audio-empty" skin={skin}>
+                Sin pistas de audio alternativas.
+              </PlayerPanelEmpty>
+            ))}
+          {panel === "subs" && (
+            <>
+              <PlayerPanelOption
+                key="subs-off"
+                skin={skin}
+                label="Apagados"
+                active={subtitleSelection === "off"}
+                onClick={() => chooseSubtitle("off")}
+              />
+              {subtitleOptions.map((subtitle, index) => (
+                <PlayerPanelOption
+                  key={subtitle.key}
+                  skin={skin}
+                  label={subtitle.label}
+                  active={subtitleSelection === `track-${index}`}
+                  onClick={() => chooseSubtitle(`track-${index}`)}
+                />
               ))}
-            {panel === "subs" && (
-              <>
-                <button
-                  type="button"
-                  className={`flux-panel-option ${subtitleSelection === "off" ? "active" : ""}`}
-                  style={{ color: subtitleSelection === "off" ? skin.accent : skin.text }}
-                  onClick={() => chooseSubtitle("off")}
-                >
-                  Apagados
-                  {subtitleSelection === "off" && <Icon name="check" size={14} color="currentColor" />}
-                </button>
-                {subtitleOptions.map((subtitle, index) => (
-                  <button
-                    key={subtitle.key}
-                    type="button"
-                    className={`flux-panel-option ${
-                      subtitleSelection === `track-${index}` ? "active" : ""
-                    }`}
-                    style={{
-                      color:
-                        subtitleSelection === `track-${index}` ? skin.accent : skin.text,
-                    }}
-                    onClick={() => chooseSubtitle(`track-${index}`)}
-                  >
-                    {subtitle.label}
-                    {subtitleSelection === `track-${index}` && (
-                      <Icon name="check" size={14} color="currentColor" />
-                    )}
-                  </button>
-                ))}
-                {subtitleOptions.length === 0 && (
-                  <div className="flux-panel-empty">No hay subtítulos disponibles.</div>
-                )}
-              </>
-            )}
-            {panel === "speed" && (
-              <>
-                {RATES.map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={`flux-panel-option ${rate === value ? "active" : ""}`}
-                    style={{ color: rate === value ? skin.accent : skin.text }}
-                    onClick={() => changeRate(value)}
-                  >
-                    {value.toFixed(value % 1 === 0 ? 1 : 2)}×
-                    {rate === value && <Icon name="check" size={14} color="currentColor" />}
-                  </button>
-                ))}
-              </>
-            )}
-          </div>
-        </div>
+              {subtitleOptions.length === 0 && (
+                <PlayerPanelEmpty key="subs-empty" skin={skin}>
+                  No hay subtítulos disponibles.
+                </PlayerPanelEmpty>
+              )}
+            </>
+          )}
+          {panel === "speed" &&
+            RATES.map((value) => (
+              <PlayerPanelOption
+                key={`speed-${value}`}
+                skin={skin}
+                label={formatRate(value)}
+                active={rate === value}
+                onClick={() => changeRate(value)}
+              />
+            ))}
+        </PlayerPanel>
       )}
 
       <div
@@ -551,7 +505,7 @@ function Player({
         style={{ background: skin.topbar.background, borderTop: skin.topbar.border }}
       >
         <div className="flux-progress-row">
-          <span>{formatTime(shownTime)}</span>
+          <span>{formatPlaybackTime(shownTime)}</span>
           <input
             type="range"
             className="flux-progress"
@@ -572,7 +526,7 @@ function Player({
             onKeyUp={(event) => seekTo(Number(event.currentTarget.value))}
             aria-label="Progreso"
           />
-          <span>{safeTotal > 0 ? formatTime(safeTotal) : "--:--"}</span>
+          <span>{safeTotal > 0 ? formatPlaybackTime(safeTotal) : "--:--"}</span>
         </div>
         <div className="flux-control-row">
           <div className="flux-left">
@@ -777,7 +731,7 @@ function HistoryCard({
             (entry.watched
               ? "Visto"
               : entry.duration > 0
-                ? `${formatTime(entry.position)} de ${formatTime(entry.duration)}`
+                ? `${formatPlaybackTime(entry.position)} de ${formatPlaybackTime(entry.duration)}`
                 : "En curso")}
         </small>
       </span>
