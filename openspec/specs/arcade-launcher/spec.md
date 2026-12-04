@@ -1,7 +1,7 @@
 # arcade-launcher Specification
 
 ## Purpose
-Permite usar Cátodo como máquina recreativa: un canal que lista una biblioteca local de juegos por sistema y lanza cada uno en un emulador externo a pantalla completa, volviendo al launcher al cerrar el emulador.
+Permite usar Cátodo como máquina recreativa: un canal que lista una biblioteca local de juegos por sistema y lanza cada uno en un core libretro embebido o, si el sistema no tiene core, en un emulador externo a pantalla completa.
 ## Requirements
 ### Requirement: Canal launcher Arcade
 El sistema SHALL exponer un canal tipo `launcher` que presenta una biblioteca local de juegos como una grilla navegable.
@@ -33,16 +33,28 @@ El sistema SHALL escanear `arcade_dir` (default `~/Arcade`) interpretando cada s
 - **WHEN** un sistema contiene archivos ROM directamente, sin subcarpeta por juego
 - **THEN** cada juego se lista por su nombre base y los archivos auxiliares no generan duplicados
 
+#### Scenario: Juego de PS3 en carpeta
+- **WHEN** un juego de PS3 está en `<sistema>/<Juego>/<Juego>/PS3_GAME/`
+- **THEN** se lista como un juego cuyo `rom` es el directorio que contiene `PS3_GAME`, y usa `PS3_GAME/ICON0.PNG` como carátula si no hay una local
+
 #### Scenario: Directorio vacío o inexistente
 - **WHEN** `arcade_dir` no existe o no contiene juegos
 - **THEN** el canal muestra una lista vacía con un mensaje y no falla
 
-### Requirement: Lanzar juego con emulador externo
-El sistema SHALL lanzar el juego seleccionado en un emulador externo a pantalla completa y volver al launcher al cerrarlo.
+### Requirement: Lanzar juego (embebido o externo)
+El sistema SHALL lanzar el juego seleccionado en el core libretro embebido cuando exista y SHALL volver al launcher al cerrarlo. Para sistemas sin core libretro, SHALL usar un emulador externo.
 
 #### Scenario: Lanzar juego
 - **WHEN** el usuario elige un juego y se envía el comando `launch`
-- **THEN** se ejecuta el comando del emulador configurado para ese sistema (reemplazando `{rom}` por la ruta de la ROM), a pantalla completa, y se publica el evento `game_launched`
+- **THEN** se ejecuta el core embebido o el comando externo configurado para ese sistema (reemplazando `{rom}` por la ruta de la ROM o carpeta), y se publica el evento `game_launched`
+
+#### Scenario: Sistema sin core libretro
+- **WHEN** el sistema del juego no tiene core libretro (por ejemplo PS3)
+- **THEN** se usa el emulador externo configurado o el default del sistema; PS3 usa `rpcs3 {rom}` por defecto
+
+#### Scenario: Ruta con espacios
+- **WHEN** la ruta del juego contiene espacios o paréntesis
+- **THEN** `{rom}` se reemplaza como un único argumento, sin romper el comando
 
 #### Scenario: Emulador por sistema
 - **WHEN** el sistema del juego tiene un emulador mapeado en `arcade_emulators`

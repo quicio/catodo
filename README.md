@@ -377,6 +377,9 @@ Config (`~/.local/share/catodo/config.json`):
 - El comando debe abrir el emulador a pantalla completa (ej. RetroArch con `--fullscreen`).
 - `arcade_mode`: `auto` (default) usa el emulador externo si hay uno configurado y,
   si no, el core embebido; `embedded` fuerza libretro; `external` exige un comando.
+- Los sistemas sin core libretro se lanzan con un emulador externo. **PS3** usa
+  `rpcs3 {rom}` por defecto: acepta tanto un `.iso` como una carpeta que
+  contenga `PS3_GAME`. Se puede sobreescribir con `arcade_emulators.ps3`.
 - Mientras corre el emulador, el sistema se mantiene activo (no entra en screensaver).
 
 ### Player embebido y cores

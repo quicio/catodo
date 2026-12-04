@@ -149,15 +149,24 @@ impl ArcadeChannel {
         };
         let template = match mode.as_str() {
             "embedded" => None,
-            "external" => match configured {
-                Some(template) => Some(template),
-                None => anyhow::bail!(
-                    "modo external sin emulador configurado para «{system}»: \
+            "external" => {
+                match configured.or_else(|| external_default_for(&system).map(str::to_string)) {
+                    Some(template) => Some(template),
+                    None => anyhow::bail!(
+                        "modo external sin emulador configurado para «{system}»: \
                      agregá una entrada en arcade_emulators"
-                ),
-            },
-            _ => configured,
+                    ),
+                }
+            }
+            _ => configured.or_else(|| external_default_for(&system).map(str::to_string)),
         };
+
+        if template.is_none() && cores::core_for_system(&system).is_none() {
+            anyhow::bail!(
+                "«{system}» no tiene core libretro embebido; \
+                 configurá un emulador externo en arcade_emulators"
+            );
+        }
 
         if let Some(template) = template {
             return self.launch_external(&template, &rom, &system, game).await;
@@ -172,9 +181,8 @@ impl ArcadeChannel {
         system: &str,
         game: Value,
     ) -> anyhow::Result<()> {
-        let expanded = template.replace("{rom}", rom);
-        let argv =
-            shlex::split(&expanded).ok_or_else(|| anyhow::anyhow!("invalid emulator command"))?;
+        let argv = expand_external_command(template, rom)
+            .ok_or_else(|| anyhow::anyhow!("invalid emulator command"))?;
         let Some((program, args)) = argv.split_first() else {
             anyhow::bail!("empty emulator command");
         };
@@ -555,6 +563,54 @@ impl Channel for ArcadeChannel {
     }
 }
 
+/// Emuladores externos que se usan cuando el sistema no tiene core libretro.
+/// El operador puede sobreescribirlos con `arcade_emulators`.
+fn external_default_for(system: &str) -> Option<&'static str> {
+    let key: String = system
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
+    match key.as_str() {
+        "ps3" | "playstation3" => Some("rpcs3 {rom}"),
+        _ => None,
+    }
+}
+
+/// Expande `{rom}` después de parsear el template, para que una ruta con
+/// espacios o paréntesis siga siendo un único argumento.
+fn expand_external_command(template: &str, rom: &str) -> Option<Vec<String>> {
+    let mut argv = shlex::split(template)?;
+    if argv.is_empty() {
+        return None;
+    }
+    for arg in &mut argv {
+        *arg = arg.replace("{rom}", rom);
+    }
+    Some(argv)
+}
+
+/// Juegos de PS3 en carpeta: el payload está en `<juego>/<juego>/PS3_GAME`.
+/// Devolvemos el directorio que contiene `PS3_GAME`, que es lo que espera RPCS3.
+fn find_ps3_folder(directory: &Path, depth: usize) -> Option<PathBuf> {
+    if directory.join("PS3_GAME").is_dir() {
+        return Some(directory.to_path_buf());
+    }
+    if depth == 0 {
+        return None;
+    }
+    let entries = std::fs::read_dir(directory).ok()?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if let Some(found) = find_ps3_folder(&path, depth - 1) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
 fn scan(base: &Path) -> Vec<Value> {
     let mut systems = Vec::new();
     let Ok(entries) = std::fs::read_dir(base) else {
@@ -579,13 +635,20 @@ fn scan(base: &Path) -> Vec<Value> {
                 if !game_path.is_dir() {
                     continue;
                 }
-                let Some(rom) = find_rom(&game_path) else {
+                let Some(rom) = find_rom(&game_path).or_else(|| find_ps3_folder(&game_path, 3))
+                else {
                     continue;
                 };
                 let boxart = BOXART_NAMES
                     .iter()
                     .map(|name| game_path.join(name))
                     .find(|candidate| candidate.is_file())
+                    .or_else(|| {
+                        ["PS3_GAME/ICON0.PNG", "PS3_GAME/PIC1.PNG"]
+                            .iter()
+                            .map(|name| rom.join(name))
+                            .find(|candidate| candidate.is_file())
+                    })
                     .map(|candidate| candidate.to_string_lossy().to_string());
                 let name = game_dir.file_name().to_string_lossy().to_string();
                 let rel = format!("{system_name}/{name}");
@@ -837,6 +900,40 @@ mod tests {
             .find(|system| system["name"] == "psx")
             .and_then(|system| system["games"].as_array().cloned())
             .unwrap_or_default()
+    }
+
+    #[test]
+    fn detects_ps3_folder_games_and_uses_rpcs3() {
+        let base = workdir("ps3");
+        let ps3 = base.join("ps3");
+        let nested = ps3
+            .join("God of War Collection (USA)")
+            .join("God of War Collection (USA)");
+        write(&nested.join("PS3_GAME/PARAM.SFO"), b"x");
+        write(&nested.join("PS3_GAME/ICON0.PNG"), b"png");
+
+        let systems = scan(&base);
+        let system = systems
+            .iter()
+            .find(|system| system["name"] == "ps3")
+            .unwrap();
+        let game = &system["games"][0];
+        assert_eq!(
+            game["rom"].as_str().unwrap(),
+            nested.to_string_lossy().as_ref()
+        );
+        assert!(game["boxart"]
+            .as_str()
+            .unwrap()
+            .ends_with("PS3_GAME/ICON0.PNG"));
+        assert_eq!(external_default_for("PlayStation 3"), Some("rpcs3 {rom}"));
+    }
+
+    #[test]
+    fn external_command_keeps_a_spaced_rom_as_one_argument() {
+        let argv =
+            expand_external_command("rpcs3 --no-gui {rom}", "/tmp/God of War (USA)/").unwrap();
+        assert_eq!(argv, vec!["rpcs3", "--no-gui", "/tmp/God of War (USA)/"]);
     }
 
     #[test]

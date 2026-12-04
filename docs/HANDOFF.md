@@ -128,7 +128,8 @@ Quedan abiertos `arcade-libretro-host`, `m1-release-and-rust-foundation`,
   `linux/x86_64` y quedan en `arcade_cores_dir`. `arcade_mode` elige embebido o
   emulador externo; `arcade_output_height`/`arcade_upscaler`/`arcade_shader`
   controlan el render. GUARDAR/CARGAR serializan el slot 1 y el launcher avisa
-  mientras baja un core.
+  mientras baja un core. Sistemas sin core libretro usan el emulador externo:
+  PS3 va a `rpcs3 {rom}` por defecto y detecta carpetas con `PS3_GAME`.
 - Webviews Linux ocultan E-AC3/AC-3 en la detección de codecs: Electron no trae
   decodificador Dolby y Disney+ fallaba con error 83 al elegir E-AC3; así usa
   AAC. Sitios que sólo ofrezcan Dolby quedan sin audio.
