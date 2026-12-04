@@ -12,6 +12,8 @@ import {
   type FluxVideo,
 } from "../api/client";
 import { Icon } from "../icons";
+import fluxMark from "../assets/flux-mark.png";
+import fluxLogoLight from "../assets/flux-logo-light.png";
 import { UI, useMediaSkin } from "../media/skins";
 import { formatPlaybackTime, formatRate } from "../media/formats";
 import {
@@ -1175,7 +1177,7 @@ export default function FluxChannel() {
       <header className="flux-header flux-topbar">
         <div className="flux-brand">
           <span className="flux-mark">
-            <Icon name="play" size={20} strokeWidth={2} color="currentColor" />
+            <img src={fluxMark} alt="" aria-hidden="true" />
           </span>
           <div>
             <span className="flux-eyebrow">CANAL</span>
@@ -1322,6 +1324,9 @@ export default function FluxChannel() {
               </section>
             ) : sources.length === 0 ? (
               <section className="flux-onboarding">
+                <div className="flux-onboarding-brand">
+                  <img src={fluxLogoLight} alt="Flux" />
+                </div>
                 <div className="flux-steps">
                   <article className="flux-step">
                     <span className="flux-step-num">01</span>
