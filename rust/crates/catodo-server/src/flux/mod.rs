@@ -395,6 +395,7 @@ impl FluxChannel {
             session.progress_key = Some(progress_key(source_id, kind, id, id));
             session.streams.clear();
             session.subtitles.clear();
+            session.selected_subtitle = None;
         }
 
         let meta_result = if addons::supports_resource(&source, "meta", kind, id) {
@@ -461,6 +462,7 @@ impl FluxChannel {
             session.loading = Some("streams".to_string());
             session.error = None;
             session.selected_video = Some(video_id.to_string());
+            session.selected_subtitle = None;
             let meta_id = session
                 .meta
                 .as_ref()
@@ -498,7 +500,6 @@ impl FluxChannel {
             session.last_stream = Some(index);
             session.last_magnet = None;
             session.selected_audio = None;
-            session.selected_subtitle = None;
             session
                 .streams
                 .get(index)

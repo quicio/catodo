@@ -421,7 +421,37 @@ pub async fn fetch_text(service: &FluxService, url: &str) -> Result<String> {
         }
         body.extend_from_slice(&chunk);
     }
-    String::from_utf8(body).context("subtitle no es UTF-8")
+    Ok(decode_text(body))
+}
+
+/// Los addons suelen servir `.srt` en UTF-8, pero también en Latin-1/CP1252.
+/// Si el cuerpo no es UTF-8 válido, mapeamos cada byte alto a su code point
+/// (suficiente para acentos y eñes) en vez de perder el subtítulo entero.
+fn decode_text(body: Vec<u8>) -> String {
+    const UTF16_LE: [u8; 2] = [0xFF, 0xFE];
+    const UTF16_BE: [u8; 2] = [0xFE, 0xFF];
+    if body.starts_with(&UTF16_LE) {
+        let units: Vec<u16> = body[2..]
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        return String::from_utf16_lossy(&units);
+    }
+    if body.starts_with(&UTF16_BE) {
+        let units: Vec<u16> = body[2..]
+            .chunks_exact(2)
+            .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+            .collect();
+        return String::from_utf16_lossy(&units);
+    }
+    match String::from_utf8(body) {
+        Ok(text) => text,
+        Err(error) => error
+            .into_bytes()
+            .into_iter()
+            .map(|byte| char::from_u32(byte as u32).unwrap_or('\u{fffd}'))
+            .collect(),
+    }
 }
 
 pub fn resource_url(
@@ -753,6 +783,17 @@ mod tests {
         let vtt = to_webvtt("1\n00:00:01,000 --> 00:00:02,500\nHola\n").unwrap();
         assert!(vtt.starts_with("WEBVTT"));
         assert!(vtt.contains("00:00:01.000 --> 00:00:02.500"));
+    }
+
+    #[test]
+    fn decodes_latin1_subtitles() {
+        assert_eq!(decode_text(vec![b'A', 0xF1, b'o']), "Año");
+        assert_eq!(decode_text("Año".as_bytes().to_vec()), "Año");
+        let mut utf16 = vec![0xFF, 0xFE];
+        for unit in "Año".encode_utf16() {
+            utf16.extend_from_slice(&unit.to_le_bytes());
+        }
+        assert_eq!(decode_text(utf16), "Año");
     }
 
     async fn addon_server() -> String {

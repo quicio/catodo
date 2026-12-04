@@ -105,15 +105,22 @@ function Player({
   onStop,
   onRetry,
   onAudio,
+  onSubtitle,
 }: {
   state: FluxState;
   onStop: () => void;
   onRetry: () => void;
   onAudio: (index: number | null) => void;
+  onSubtitle: (index: number | null) => void;
 }) {
   const [failed, setFailed] = useState(false);
   const [tracks, setTracks] = useState<FluxTracks | null>(null);
-  const [subtitleSelection, setSubtitleSelection] = useState("off");
+  const [subtitleSelection, setSubtitleSelection] = useState(() => {
+    const index = state.selected_subtitle;
+    return index !== null && index >= 0 && index < state.subtitles.length
+      ? `track-${index}`
+      : "off";
+  });
   const [panel, setPanel] = useState<"audio" | "subs" | "speed" | null>(null);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -276,6 +283,20 @@ function Player({
     setRate(value);
     const video = videoRef.current;
     if (video) video.playbackRate = value;
+    wake();
+  };
+
+  const chooseSubtitle = (selection: string) => {
+    setSubtitleSelection(selection);
+    const index =
+      selection === "off" ? null : Number(selection.slice("track-".length));
+    // El backend sólo conoce los subtítulos del addon; los embebidos son
+    // efímeros y no se persisten entre sesiones.
+    onSubtitle(
+      index !== null && index >= 0 && index < state.subtitles.length
+        ? index
+        : null,
+    );
     wake();
   };
 
@@ -476,10 +497,7 @@ function Player({
                   type="button"
                   className={`flux-panel-option ${subtitleSelection === "off" ? "active" : ""}`}
                   style={{ color: subtitleSelection === "off" ? skin.accent : skin.text }}
-                  onClick={() => {
-                    setSubtitleSelection("off");
-                    wake();
-                  }}
+                  onClick={() => chooseSubtitle("off")}
                 >
                   Apagados
                   {subtitleSelection === "off" && <Icon name="check" size={14} color="currentColor" />}
@@ -495,10 +513,7 @@ function Player({
                       color:
                         subtitleSelection === `track-${index}` ? skin.accent : skin.text,
                     }}
-                    onClick={() => {
-                      setSubtitleSelection(`track-${index}`);
-                      wake();
-                    }}
+                    onClick={() => chooseSubtitle(`track-${index}`)}
                   >
                     {subtitle.label}
                     {subtitleSelection === `track-${index}` && (
@@ -1166,6 +1181,7 @@ export default function FluxChannel() {
         onStop={() => run("stop", "stop")}
         onRetry={() => run("retry", "retry")}
         onAudio={(index) => run(`audio-${index ?? "orig"}`, "select_audio", { index })}
+        onSubtitle={(index) => run(`subtitle-${index ?? "off"}`, "select_subtitle", { index })}
       />
     );
   }
