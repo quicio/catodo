@@ -452,6 +452,25 @@ abajo) o la **LAN** como fallback. Como fallback extra, el remote tiene un campo
 > token deja de autenticar al instante. Los tokens vencen a los 30 días por
 > defecto (`pair_token_ttl_days`; `0` = sin vencimiento).
 
+## Cliente de bandeja (opcional)
+
+Los releases publican artefactos `Catodo-Tray-<versión>-*` para Linux y macOS.
+Es una app **Tauri 2** (ADR-0015) que agrega un icono persistente en el sistema
+para controlar el kiosko sin abrir el navegador.
+
+- **Linux**: `.deb` o `.AppImage`. Requiere WebKitGTK 4.1 y un panel compatible
+  con AppIndicator/StatusNotifier; en GNOME hace falta la extensión
+  correspondiente.
+- **macOS**: `.dmg` arm64. Sin notarizar: la primera vez abrila con clic derecho
+  → **Abrir**.
+- **Emparejamiento**: al abrir muestra la URL/QR de `GET /api/pair/info`;
+  ingresá el código que muestra la TV o escaneá el QR. El token queda en
+  Keychain, Credential Manager o Secret Service (con fallback a archivo `0600`).
+- **Menú**: play/pause, volumen ±, presets de modo, abrir `/remote`,
+  reemparejar y salir. Se mantiene sincronizado por `/api/ws`.
+- Por defecto apunta a `http://127.0.0.1:8765`; para otra máquina usá
+  `CATODO_BACKEND_URL=http://<ip>:8767`.
+
 ## Dominio público y túnel (HTTPS válido desde internet)
 
 Por defecto el remote y `/cast` solo funcionan en tu WiFi (LAN). Para exponer

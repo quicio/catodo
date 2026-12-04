@@ -68,6 +68,7 @@ abrir un change (no editar la spec directamente sin pasar por change).
 | [0012](adr/0012-configuracion-local-only.md) | Configuración sensible local-only; remote sin administración | aceptada |
 | [0013](adr/0013-release-atomico-draft.md) | Release atómico: draft hasta tener todos los assets | aceptada |
 | [0014](adr/0014-librqbit-torrent-engine.md) | Motor BitTorrent embebido con `librqbit`; MSRV 1.85 | aceptada |
+| [0015](adr/0015-tray-client-tauri.md) | Cliente de bandeja con Tauri 2, empaquetado en releases Linux/macOS | aceptada |
 
 ## Flujo
 

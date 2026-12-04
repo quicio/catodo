@@ -68,3 +68,12 @@
 - [x] 11.1 Add `clients/tray/build.sh` that runs `cargo tauri build` and copies the resulting bundle to `release/tray/<platform>/`.
 - [x] 11.2 Document a manual smoke test in `clients/tray/SMOKE.md`: start backend + kiosko, launch tray, verify each menu action, restart, verify token persistence.
 - [x] 11.3 Verify: on each of macOS, Windows and Linux hosts, `bash clients/tray/build.sh` produces a native installer. (Build script + SMOKE.md in place; per-host verification at apply time.)
+
+## 12. Integración al pipeline (2026-12-04)
+
+- [x] 12.1 Compilar `clients/tray` contra Tauri 2 actual (`cargo check` + `cargo build`).
+- [x] 12.2 Alinear la versión del tray con `VERSION` y quitar dependencias sin uso.
+- [x] 12.3 Agregar el job `tray` al workflow de release para Linux (deb + AppImage) y macOS (dmg).
+- [x] 12.4 Normalizar nombres de bundles y sumarlos a `SHA256SUMS` y a la publicación del draft.
+- [x] 12.5 Documentar build, instalación, pairing y decisión en ADR-0015.
+- [ ] 12.6 Validar el `.deb`/`.dmg` del tray en un escritorio real y confirmar pairing/WS.

@@ -19,15 +19,24 @@ extension).
 
 ## Build
 
+En Linux hacen falta WebKitGTK 4.1 y AppIndicator:
+
+```bash
+sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+  librsvg2-dev patchelf
+```
+
 ```bash
 # From this directory:
 cargo tauri dev      # dev mode (opens a window + tray)
 cargo tauri build    # produces a native installer for the host OS
 ```
 
-`cargo tauri build` outputs to `target/release/bundle/`. Use the
-`build.sh` script to copy the bundle into `release/tray/<platform>/` for
-distribution.
+`cargo tauri build` outputs to `target/release/bundle/`. El release oficial usa
+`../../scripts/package-tray.sh linux|macos`, que copia los bundles a `release/`
+con nombres estables (`Catodo-Tray-<versión>-<plataforma>.<ext>`). El job `tray`
+de `.github/workflows/release.yml` construye Linux (deb + AppImage) y macOS
+(dmg) y el publish los sube al draft junto al resto de los assets.
 
 ## Run
 

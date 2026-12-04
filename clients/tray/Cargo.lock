@@ -327,7 +327,6 @@ name = "catodo-tray"
 version = "0.20.0"
 dependencies = [
  "anyhow",
- "chrono",
  "env_logger",
  "futures-util",
  "keyring",
