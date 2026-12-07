@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.23.0](https://github.com/quicio/catodo/compare/v0.22.1...v0.23.0) (2026-12-07)
+
+
+### Features
+
+* **flux:** auto-next con cuenta regresiva, búsqueda agrupada y subtítulos ASS ([5b81884](https://github.com/quicio/catodo/commit/5b8188461b103a62b03b53e805a51d61a0b87720))
+* **update:** autoactualizar el AppImage con electron-updater ([9c93a64](https://github.com/quicio/catodo/commit/9c93a64a72e58fc1c873d50d31053587c04dd1be))
+* **video:** usar NVENC y NVDEC para transcodificar H.265 ([aaf2ea5](https://github.com/quicio/catodo/commit/aaf2ea56b5383426216016ce01c6cf1bd1e2fddb))
+
+
+### Bug Fixes
+
+* **deps:** actualizar serde_json por RUSTSEC-2026-0649 ([31b44ac](https://github.com/quicio/catodo/commit/31b44ac7d7082356552f556f55f8d638c483be36))
+* **tray:** reflejar el estado real del canal ([ad3942c](https://github.com/quicio/catodo/commit/ad3942c55f5635a2370a62e507bdcd673ce042ee))
+
 ## [0.22.1](https://github.com/quicio/catodo/compare/v0.22.0...v0.22.1) (2026-12-07)
 
 
