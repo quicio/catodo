@@ -1,7 +1,7 @@
 {
   "name": "catodo-frontend",
   "private": true,
-  "version": "0.21.0",
+  "version": "0.22.0",
   "desktopName": "catodo",
   "description": "Cátodo desktop shell",
   "author": {
