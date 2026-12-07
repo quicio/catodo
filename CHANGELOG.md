@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/quicio/catodo/compare/v0.25.1...v0.26.0) (2026-12-07)
+
+
+### Features
+
+* **tv,flux:** cerrar escala 4K, fallback de webview y caché de Flux ([9f498c0](https://github.com/quicio/catodo/commit/9f498c07fe5ac72791326a3c87ee07375eb91501))
+
 ## [0.25.1](https://github.com/quicio/catodo/compare/v0.25.0...v0.25.1) (2026-12-07)
 
 
