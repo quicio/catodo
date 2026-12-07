@@ -153,7 +153,7 @@ specs.
   decodificador Dolby y Disney+ fallaba con error 83 al elegir E-AC3; así usa
   AAC. Sitios que sólo ofrezcan Dolby quedan sin audio.
 
-Los releases hasta `v0.22.1` están publicados con artefactos macOS (versionado +
+Los releases hasta `v0.23.1` están publicados con artefactos macOS (versionado +
 alias estable `Catodo-mac-arm64.zip`), Linux (AppImage, deb, rpm,
 `pkg.tar.zst`, source tarball) y `SHA256SUMS`. El AppImage publica además
 `latest-linux.yml` y se autoactualiza con `electron-updater`; `.deb`/`.rpm` van
@@ -166,9 +166,13 @@ draft y recién ahí se publica (ADR-0013), sin ventanas de release vacío.
 publicar no requiere tocar GitHub (para frenarlo, se quita el label
 `autorelease: pending`).
 
-Pendiente de validación externa (no bloquea el código): probar el one-liner
-(`install.sh`) en un Linux limpio y en macOS sin Homebrew; validar IPTV con una
-playlist real; y reproducir un canal DRM con cuenta real.
+Validado sobre `v0.23.1`: `SHA256SUMS` de AppImage/deb/src/macOS, sidecar Rust
+en AppImage/deb/pkg (health, `/api/version`, UI 200), arranque real del AppImage
+en Wayland con backend embebido, `install.sh --user` con checksum y entrada de
+menú, y auto-update completo contra un feed local (detecta 0.23.2, descarga,
+verifica SHA-512 y reemplaza el AppImage al salir). Pendiente de validación
+externa: one-liner con paquete del sistema en un Linux limpio, `.zip` de macOS
+en una máquina sin Homebrew, IPTV con playlist real y DRM con cuenta real.
 
 ## Instalación en un clone nuevo
 
