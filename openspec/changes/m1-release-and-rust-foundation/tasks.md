@@ -111,3 +111,12 @@ Pendiente por entorno externo:
 - Build/instalación Linux (`package-linux-app.sh`, AppImage autocontenido, `install.sh`).
 - MPRIS de Spotify en Linux (zbus) y validación en una máquina Linux.
 - Instalación Homebrew limpia, upgrade/uninstall y notarización Apple.
+
+## 10. Cierre de backlog 0.24.x
+
+- [ ] 10.1 Descargar los assets de la última release, verificar `SHA256SUMS`, `latest-linux.yml` y el arranque del sidecar en AppImage/deb/pkg; verificar con `sha256sum -c` y `/api/version`.
+- [ ] 10.2 Instalar el AppImage y el paquete del sistema en una VM Linux limpia con `sudo`; verificar menú, arranque, datos en `~/.local/share/catodo` y segunda ejecución idempotente.
+- [ ] 10.3 Probar `v0.24.1` → siguiente release con auto-update real en un AppImage instalado; verificar descarga, SHA-512 y reinicio.
+- [ ] 10.4 Instalar el zip macOS en una Mac limpia sin Homebrew; verificar Gatekeeper, backend embebido y canales no DRM.
+- [ ] 10.5 Eliminar drafts obsoletos (por ejemplo `v0.23.0`) y verificar que solo quede publicado el release vigente.
+- [ ] 10.6 Registrar la evidencia en `docs/HANDOFF.md` y archivar este change cuando 10.1–10.5 estén verdes.

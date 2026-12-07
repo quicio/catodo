@@ -36,9 +36,13 @@ milestones y el criterio de salida de cada uno.
 | change | estado | qué falta |
 |---|---|---|
 | `arcade-libretro-host` | 30/32 | medición fps/CPU y sincronía A/V fina |
-| `m1-release-and-rust-foundation` | 56/65 | validaciones externas en Linux y cierre (`9.7`) |
+| `m1-release-and-rust-foundation` | 56/71 | smoke test de assets, instalación limpia, auto-update real y cierre (`9.7`, `10.x`) |
 | `public-domain-tunnel` | 61/64 | pruebas manuales con Cloudflare real, PWA installable y VM limpia |
 | `packaged-widevine` | 11/14 | reproducir un canal DRM real con cuenta y validar el AppImage en Linux |
+| `flux-torrent-cache-events` | 0/18 | upload `.torrent`, LRU de caché y paridad de eventos |
+| `tv-kiosk-polish` | 0/16 | escala TV, overscan, `ui_scale` en webviews y jerarquía de Flux |
+| `macos-signing-and-autoupdate` | 0/13 | firma/notarización, `latest-mac.yml` y auto-update macOS |
+| `iptv-live-validation` | 0/12 | validación con playlist real y evidencia |
 
 Changes archivados el 2026-12-07: `add-system-tray-client` (reemplazado por el
 tray de Electron, ADR-0016; no sincronizó specs).
@@ -54,9 +58,12 @@ Changes archivados el 2026-11-12 (specs sincronizadas): `spotify-on-macos`,
 
 ## Orden de ataque
 
-1. **Validación Linux**: `install.sh`, systemd y AppImage (con Widevine) en limpio.
-2. **Arcade**: medición de fps/CPU y sincronía A/V fina.
-3. **Auto-update + notarización** de la app Electron (una sola versión); la firma
-   VMP sólo si un proveedor la exige.
+1. **Cerrar release/validación**: smoke test de assets, Linux limpio, auto-update real y borrar drafts (`m1-release-and-rust-foundation`).
+2. **Flux**: upload `.torrent`, LRU y eventos (`flux-torrent-cache-events`).
+3. **TV**: escala, overscan, `ui_scale` en webviews y jerarquía visual (`tv-kiosk-polish`).
+4. **IPTV**: validación con playlist real (`iptv-live-validation`).
+5. **macOS**: firma, notarización y auto-update (`macos-signing-and-autoupdate`).
+6. **Arcade**: fps/CPU y sincronía A/V (`arcade-libretro-host`).
+7. **Túnel y Widevine**: validaciones externas restantes.
 
 Regla: **una change de openspec, un milestone, un commit lógico**.

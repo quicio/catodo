@@ -75,3 +75,22 @@ impedir el arranque del kiosk.
 **Reason**: El script que construía la URL del zip de castLabs fue eliminado; el binario lo resuelve el paquete de ECS.
 
 **Migration**: Actualizar la URL del tarball en `frontend/package.json` (`https://github.com/castlabs/electron-releases/archive/refs/tags/vX.Y.Z+wvcus.tar.gz`).
+
+### Requirement: Validación DRM en artefactos publicados
+
+La app empaquetada SHALL reproducir al menos un canal DRM real con una cuenta válida, tanto en macOS como en el AppImage Linux, y SHALL registrar el proveedor, la versión del CDM y el resultado. Si un proveedor rechaza la firma de desarrollo, el proyecto SHALL evaluar EVS antes de declarar el canal soportado.
+
+#### Scenario: Canal DRM real
+
+- **WHEN** se abre un canal DRM con una cuenta válida en la app empaquetada
+- **THEN** el contenido reproduce y el CDM reporta estado `updated`
+
+#### Scenario: AppImage Linux
+
+- **WHEN** se prueba el AppImage en una máquina Linux limpia
+- **THEN** Widevine L3 software está disponible y el canal DRM reproduce o se documenta el bloqueo del proveedor
+
+#### Scenario: Firma rechazada
+
+- **WHEN** un proveedor rechaza la firma VMP de desarrollo
+- **THEN** se registra el caso y se evalúa EVS antes de cerrar la validación

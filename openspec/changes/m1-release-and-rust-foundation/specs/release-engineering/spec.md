@@ -134,17 +134,17 @@ El workflow de release NO SHALL requerir `HOMEBREW_TAP_TOKEN` ni escribir en `qu
 
 ### Requirement: Instalación Linux desde release
 
-En Linux, el release SHALL distribuir `catodo-<version>-src.tar.gz` con `backend/static/` construido, además de AppImage y `.deb`. `install.sh` extraído del tarball SHALL instalar el backend con `uv`, el servicio systemd de usuario y la app, de forma idempotente y sin requerir `sudo` para la app. Correrlo dos veces no SHALL duplicar servicios ni romper la instalación existente.
+En Linux, el release SHALL distribuir `catodo-<version>-src.tar.gz` con el árbol fuente, además de AppImage, `.deb`, `.rpm` y `pkg.tar.zst`. `install.sh` extraído del tarball SHALL instalar el paquete del gestor o la AppImage, verificar el SHA-256, registrar el menú y NO SHALL compilar Rust/Node ni crear un servicio systemd: el backend Rust viaja como sidecar dentro de la app. Correrlo dos veces no SHALL duplicar entradas ni romper la instalación existente.
 
 #### Scenario: Instalación limpia en Linux
 
-- **WHEN** en un Linux x86_64 con las dependencias del sistema se extrae el tarball y se ejecuta `bash install.sh`
-- **THEN** el backend queda como servicio systemd de usuario, `/api/health` responde y la app AppImage existe
+- **WHEN** en un Linux x86_64 limpio se ejecuta `bash install.sh` desde el tarball o el one-liner
+- **THEN** queda instalada la app con su backend sidecar, `/api/health` responde y el menú abre la versión nueva
 
 #### Scenario: Segunda ejecución idempotente
 
 - **WHEN** se vuelve a ejecutar `bash install.sh` sobre una instalación existente
-- **THEN** el servicio sigue activo, no se crean unidades duplicadas y la configuración de usuario se conserva
+- **THEN** no se duplican entradas de menú, los datos de usuario se conservan y la app sigue abriendo
 
 ### Requirement: Integridad de los artefactos
 
@@ -159,3 +159,22 @@ Cada release SHALL publicar `SHA256SUMS` y el cask SHALL apuntar a un artefacto 
 
 - **WHEN** se inspecciona cualquier artefacto publicado
 - **THEN** no contiene `.env`, `config.json`, tokens de pairing ni credenciales
+
+### Requirement: Smoke test de release y auto-update
+
+Cada release estable SHALL validarse descargando los assets reales, verificando `SHA256SUMS`, arrancando el backend sidecar y probando el auto-update del AppImage contra la release siguiente. Los drafts obsoletos SHALL eliminarse y la evidencia SHALL registrarse en `docs/HANDOFF.md`.
+
+#### Scenario: Assets de la release
+
+- **WHEN** se publica `vX.Y.Z`
+- **THEN** AppImage, `.deb`, `.rpm`, `pkg.tar.zst`, zip macOS, source tarball, `SHA256SUMS` y `latest-linux.yml` existen y validan
+
+#### Scenario: Auto-update real
+
+- **WHEN** un AppImage `vX.Y.Z` instalado detecta `vX.Y.Z+1`
+- **THEN** descarga, verifica el SHA-512, reemplaza el AppImage y reporta la versión nueva
+
+#### Scenario: Limpieza de drafts
+
+- **WHEN** un release queda reemplazado por una versión posterior
+- **THEN** el draft obsoleto se elimina y solo queda publicado el release vigente

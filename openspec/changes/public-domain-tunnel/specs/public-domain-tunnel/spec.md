@@ -139,3 +139,22 @@ The system SHALL require a token for `/api/*` (except `/api/health`, `/api/pair/
 #### Scenario: Public exemption paths
 - **WHEN** a request hits `/api/health`, `/api/pair/info`, `/api/tunnel/status` or `/api/tunnel/providers` while the tunnel is public
 - **THEN** no token is required (these endpoints are needed for liveness and for the remote PWA bootstrap before the user has logged in)
+
+### Requirement: Despliegue verificado en VM limpia
+
+El túnel SHALL validarse en una VM limpia con `install.sh`, verificando que `cloudflared` quede resoluble, el servicio de usuario arranque, la URL pública responda `/api/health` y la PWA cumpla los criterios de instalación.
+
+#### Scenario: Instalación limpia con túnel
+
+- **WHEN** se ejecuta `bash install.sh` en una VM limpia y se habilita el túnel
+- **THEN** `systemctl --user status catodo` muestra el servicio activo y `cloudflared` resuelve desde el PATH del servicio
+
+#### Scenario: Salud por URL pública
+
+- **WHEN** el túnel está activo
+- **THEN** `GET https://<dominio>/api/health` responde 200 y el estado del túnel reporta `running`
+
+#### Scenario: PWA instalable
+
+- **WHEN** se abre la URL pública en un teléfono
+- **THEN** el navegador ofrece instalar la PWA y el shell remoto carga con el token correspondiente

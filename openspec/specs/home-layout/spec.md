@@ -147,5 +147,5 @@ Cuando haya más canales que una página (`columnas × 3 filas`: 9 en desktop, 6
 
 #### Scenario: Cambio de tamaño de ventana
 
-- **WHEN** la ventana pasa de 4 a 3 columnas
-- **THEN** el tamaño de página pasa de 12 a 9 y la página actual se mantiene dentro de rango
+- **WHEN** la ventana pasa a 2 columnas por debajo de 640 px
+- **THEN** el tamaño de página pasa de 9 a 6 y la página actual se mantiene dentro de rango

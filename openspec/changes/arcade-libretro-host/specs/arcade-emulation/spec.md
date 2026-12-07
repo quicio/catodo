@@ -220,3 +220,22 @@ El player SHALL poder usar una imagen PNG/JPEG/WebP con la pantalla transparente
 
 - **WHEN** la curvatura es mayor que cero
 - **THEN** el contenido se deforma en barril y el contorno visible del video se curva, dejando un pequeño margen negro alrededor
+
+### Requirement: Performance y sincronía A/V
+
+El player embebido SHALL exponer fps y uso de CPU por sesión y SHALL mantener audio y video alineados dentro de 100 ms durante una sesión de 10 minutos, corrigiendo el offset sin reiniciar el juego. La medición SHALL registrarse para 720p y 1080p.
+
+#### Scenario: Medición a 720p y 1080p
+
+- **WHEN** se juega una ROM de prueba a 720p y a 1080p
+- **THEN** el player reporta fps y CPU y la documentación registra ambos valores
+
+#### Scenario: Deriva de audio
+
+- **WHEN** audio y video se desalinean más de 100 ms
+- **THEN** el pipeline corrige el offset y la sesión sigue sin reiniciar
+
+#### Scenario: Pausa y reanudación
+
+- **WHEN** el operador pausa y reanuda el juego
+- **THEN** audio y video retoman alineados y las métricas siguen disponibles
