@@ -19,8 +19,3 @@ if [ -f rust/Cargo.toml ]; then
     echo "==> cargo update rust workspace"
     (cd rust && cargo update --workspace)
 fi
-
-if [ -f clients/tray/Cargo.toml ]; then
-    echo "==> cargo update tray"
-    (cd clients/tray && cargo update -p catodo-tray)
-fi

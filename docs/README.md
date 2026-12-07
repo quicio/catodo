@@ -8,7 +8,7 @@ updated: 2026-12-03
 # Documentación
 
 Cátodo ya tiene su sistema de specs: **`openspec/`** (schema `spec-driven`, 39
-capacidades y 5 changes activos). Este directorio es el **envoltorio**: cómo
+capacidades y 4 changes activos). Este directorio es el **envoltorio**: cómo
 entrar, qué está medido, qué decisiones están cerradas. No duplica specs.
 
 Orden de lectura para un agente nuevo:
@@ -43,8 +43,8 @@ volume-control         wallpapers           youtube-channel
 Changes activos en `openspec/changes/`:
 
 ```
-add-system-tray-client   arcade-libretro-host
-m1-release-and-rust-foundation   packaged-widevine   public-domain-tunnel
+arcade-libretro-host   m1-release-and-rust-foundation
+packaged-widevine   public-domain-tunnel
 ```
 
 Para trabajar en una capacidad: leer su `spec.md`, y si el trabajo es grande
@@ -68,7 +68,8 @@ abrir un change (no editar la spec directamente sin pasar por change).
 | [0012](adr/0012-configuracion-local-only.md) | Configuración sensible local-only; remote sin administración | aceptada |
 | [0013](adr/0013-release-atomico-draft.md) | Release atómico: draft hasta tener todos los assets | aceptada |
 | [0014](adr/0014-librqbit-torrent-engine.md) | Motor BitTorrent embebido con `librqbit`; MSRV 1.85 | aceptada |
-| [0015](adr/0015-tray-client-tauri.md) | Cliente de bandeja con Tauri 2, empaquetado en releases Linux/macOS | aceptada |
+| [0015](adr/0015-tray-client-tauri.md) | Cliente de bandeja con Tauri 2 (reemplazada) | reemplazada |
+| [0016](adr/0016-tray-electron-y-auto-update.md) | Tray de control en Electron y auto-update de una sola app | aceptada |
 
 ## Flujo
 

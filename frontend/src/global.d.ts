@@ -5,6 +5,7 @@ declare global {
     catodo?: {
       openLogin?: (url: string) => Promise<unknown>;
       openExternal?: (url: string) => Promise<unknown>;
+      onTrayToggle?: (callback: () => void) => (() => void) | void;
       pickDirectory?: (options?: {
         title?: string;
         defaultPath?: string;

@@ -39,7 +39,9 @@ milestones y el criterio de salida de cada uno.
 | `m1-release-and-rust-foundation` | 56/65 | validaciones externas en Linux y cierre (`9.7`) |
 | `public-domain-tunnel` | 61/64 | pruebas manuales con Cloudflare real, PWA installable y VM limpia |
 | `packaged-widevine` | 11/14 | reproducir un canal DRM real con cuenta y validar el AppImage en Linux |
-| `add-system-tray-client` | 43/44 | validar `.deb`/`.dmg` en escritorio real y pairing/WS |
+
+Changes archivados el 2026-12-07: `add-system-tray-client` (reemplazado por el
+tray de Electron, ADR-0016; no sincronizó specs).
 
 Changes archivados el 2026-12-03 (specs sincronizadas):
 `channel-catalog-and-config`, `emission-channels`, `channel-menu`,
@@ -54,8 +56,7 @@ Changes archivados el 2026-11-12 (specs sincronizadas): `spotify-on-macos`,
 
 1. **Validación Linux**: `install.sh`, systemd y AppImage (con Widevine) en limpio.
 2. **Arcade**: medición de fps/CPU y sincronía A/V fina.
-3. **Validar el tray client** en un escritorio real (`.deb`/`.dmg`, pairing y WS).
-4. **Notarización** cuando haya Apple Developer ID y firma VMP si un proveedor
-   la exige.
+3. **Auto-update + notarización** de la app Electron (una sola versión); la firma
+   VMP sólo si un proveedor la exige.
 
 Regla: **una change de openspec, un milestone, un commit lógico**.

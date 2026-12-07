@@ -71,6 +71,17 @@ export default function IptvChannel() {
   const [expanded, setExpanded] = useState(false);
   const [showUnavailable, setShowUnavailable] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    const off = window.catodo?.onTrayToggle?.(() => {
+      const video = videoRef.current;
+      if (!video) return;
+      if (video.paused) video.play().catch(() => {});
+      else video.pause();
+    });
+    return () => {
+      off?.();
+    };
+  }, []);
   const stallTimer = useRef<number | null>(null);
   const groupIdxRef = useRef(0);
 

@@ -8,10 +8,6 @@ src-tauri/gen/
 frontend/backend-bundle/*
 !frontend/backend-bundle/.gitkeep
 
-# Tauri 2 tray client
-clients/tray/target/
-clients/tray/gen/
-
 # Rust backend workspace
 rust/target/
 

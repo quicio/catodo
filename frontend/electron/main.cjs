@@ -114,6 +114,180 @@ function toggleWindow() {
   }
 }
 
+function backendJson(apiPath, { method = "GET", body } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!BACKEND_URL) {
+      reject(new Error("backend no disponible"));
+      return;
+    }
+    const url = new URL(apiPath, BACKEND_URL);
+    const mod = url.protocol === "https:" ? https : http;
+    const payload = body === undefined ? null : JSON.stringify(body);
+    const req = mod.request(
+      url,
+      {
+        method,
+        headers: payload
+          ? {
+              "Content-Type": "application/json",
+              "Content-Length": Buffer.byteLength(payload),
+            }
+          : undefined,
+        timeout: 3000,
+      },
+      (res) => {
+        let data = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+          data += chunk;
+        });
+        res.on("end", () => {
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            try {
+              resolve(data ? JSON.parse(data) : {});
+            } catch {
+              resolve({});
+            }
+          } else {
+            reject(new Error(`HTTP ${res.statusCode}`));
+          }
+        });
+      },
+    );
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("error", reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+function trayLogError(where, error) {
+  try {
+    fs.appendFileSync(
+      "/tmp/catodo-dev.log",
+      `\n[TRAY-${where}] ${error && error.stack ? error.stack : error}\n`,
+    );
+  } catch {
+    /* best effort */
+  }
+}
+
+let trayChannel = null;
+let trayPlaying = false;
+let trayModes = [];
+let traySignature = "";
+let trayPollTimer = null;
+
+function trayTemplate() {
+  const hasChannel = Boolean(trayChannel);
+  return [
+    { label: "Abrir Cátodo", click: () => showWindow() },
+    { label: "Enviar a segundo plano", click: () => hideToBackground() },
+    { type: "separator" },
+    {
+      label: trayChannel ? `Canal: ${trayChannel.name}` : "Sin canal activo",
+      enabled: false,
+    },
+    {
+      label: trayPlaying ? "Pausar" : "Reproducir",
+      enabled: hasChannel,
+      click: () => {
+        if (!hasChannel) return;
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send("catodo:tray-toggle");
+        }
+      },
+    },
+    {
+      label: "Volumen +",
+      click: () =>
+        backendJson("/api/volume?level=%2B", { method: "POST" })
+          .then(refreshTray)
+          .catch((error) => trayLogError("volume", error)),
+    },
+    {
+      label: "Volumen −",
+      click: () =>
+        backendJson("/api/volume?level=-", { method: "POST" })
+          .then(refreshTray)
+          .catch((error) => trayLogError("volume", error)),
+    },
+    { type: "separator" },
+    {
+      label: "Modos",
+      submenu: trayModes.length
+        ? trayModes.map((preset) => ({
+            label: preset.name || preset.id,
+            click: () =>
+              backendJson(`/api/modes/${encodeURIComponent(preset.id)}/apply`, {
+                method: "POST",
+              })
+                .then(refreshTray)
+                .catch((error) => trayLogError("mode", error)),
+          }))
+        : [{ label: "(sin modos)", enabled: false }],
+    },
+    { type: "separator" },
+    {
+      label: "Abrir control remoto",
+      click: () => {
+        if (!BACKEND_URL) return;
+        shell
+          .openExternal(`${BACKEND_URL}/remote`)
+          .catch((error) => trayLogError("remote", error));
+      },
+    },
+    { type: "separator" },
+    {
+      label: "Salir de Cátodo",
+      click: () => {
+        showWindow();
+        confirmQuit(mainWindow);
+      },
+    },
+  ];
+}
+
+function updateTrayMenu(force = false) {
+  if (!tray) return;
+  const signature = JSON.stringify({
+    channel: trayChannel ? `${trayChannel.id}:${trayChannel.name}` : null,
+    playing: trayPlaying,
+    modes: trayModes.map((preset) => `${preset.id}:${preset.name}`),
+  });
+  if (!force && signature === traySignature) return;
+  traySignature = signature;
+  tray.setContextMenu(Menu.buildFromTemplate(trayTemplate()));
+}
+
+async function refreshTray() {
+  if (!tray || !BACKEND_URL) return;
+  try {
+    const [state, modes] = await Promise.all([
+      backendJson("/api/state"),
+      backendJson("/api/modes").catch(() => ({ presets: [] })),
+    ]);
+    const id = state.current_channel_id;
+    trayChannel = id
+      ? state.available_channels?.find((channel) => channel.id === id) ?? {
+          id,
+          name: id,
+        }
+      : null;
+    trayPlaying = Boolean(state.playing);
+    trayModes = Array.isArray(modes.presets) ? modes.presets : [];
+    updateTrayMenu();
+  } catch {
+    // El backend todavía no está listo; el poller reintenta.
+  }
+}
+
+function startTrayPolling() {
+  if (trayPollTimer) return;
+  refreshTray();
+  trayPollTimer = setInterval(refreshTray, 2000);
+}
+
 function createTray() {
   if (tray || !fs.existsSync(APP_ICON)) return;
   try {
@@ -121,21 +295,9 @@ function createTray() {
     if (icon.isEmpty()) return;
     tray = new Tray(icon.resize({ width: 22, height: 22 }));
     tray.setToolTip("Cátodo");
-    tray.setContextMenu(
-      Menu.buildFromTemplate([
-        { label: "Abrir Cátodo", click: () => showWindow() },
-        { label: "Enviar a segundo plano", click: () => hideToBackground() },
-        { type: "separator" },
-        {
-          label: "Salir de Cátodo",
-          click: () => {
-            showWindow();
-            confirmQuit(mainWindow);
-          },
-        },
-      ]),
-    );
+    updateTrayMenu(true);
     tray.on("click", () => toggleWindow());
+    startTrayPolling();
   } catch (error) {
     fs.appendFileSync(
       "/tmp/catodo-dev.log",
@@ -995,6 +1157,10 @@ app.whenReady().then(async () => {
 
 app.on("will-quit", () => {
   globalShortcut.unregisterAll();
+  if (trayPollTimer) {
+    clearInterval(trayPollTimer);
+    trayPollTimer = null;
+  }
   if (tray) {
     tray.destroy();
     tray = null;

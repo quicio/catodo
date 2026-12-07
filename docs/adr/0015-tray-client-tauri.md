@@ -1,8 +1,11 @@
 # ADR-0015 — Cliente de bandeja con Tauri
 
-- **Estado**: aceptada
+- **Estado**: reemplazada por [ADR-0016](0016-tray-electron-y-auto-update.md)
 - **Fecha**: 2026-12-04
 - **Contexto**: `add-system-tray-client`
+
+> El cliente Tauri se retiró: el tray de Electron ya existía y la app quedó con
+> un solo runtime/instalador. Ver ADR-0016.
 
 ## Contexto
 

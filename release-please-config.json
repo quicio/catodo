@@ -30,11 +30,6 @@
         },
         {
           "type": "toml",
-          "path": "clients/tray/Cargo.toml",
-          "jsonpath": "$.package.version"
-        },
-        {
-          "type": "toml",
           "path": "rust/Cargo.toml",
           "jsonpath": "$.workspace.package.version"
         }

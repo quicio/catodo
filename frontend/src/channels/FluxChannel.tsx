@@ -328,6 +328,14 @@ function Player({
     if (video.paused) video.play().catch(() => setFailed(true));
     else video.pause();
   };
+  const trayToggleRef = useRef<() => void>(() => {});
+  trayToggleRef.current = togglePlay;
+  useEffect(() => {
+    const off = window.catodo?.onTrayToggle?.(() => trayToggleRef.current());
+    return () => {
+      off?.();
+    };
+  }, []);
 
   const seekTo = (target: number) => {
     const video = videoRef.current;

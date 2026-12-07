@@ -44,11 +44,6 @@ check(
   lock.packages?.[""]?.version,
 );
 
-check(
-  "clients/tray/Cargo.toml package.version",
-  tomlValue("clients/tray/Cargo.toml", "package", "version"),
-);
-
 const rust = path.join(root, "rust/Cargo.toml");
 if (fs.existsSync(rust)) {
   check(

@@ -2,7 +2,7 @@
 id: handoff
 status: vigente
 version: 2.1.0
-updated: 2026-12-03
+updated: 2026-12-07
 ---
 
 # Handoff — Cátodo
@@ -27,15 +27,17 @@ En esta máquina (macOS arm64) se desarrolla el target Linux (`systemd/`,
 | workspace Rust | 3 crates, 43 archivos `.rs`, 19.724 líneas | `find rust/crates -name '*.rs' \| xargs cat \| wc -l` |
 | frontend | 58 archivos `.ts/.tsx`, 17.721 líneas | `find frontend/src …` |
 | specs | 39 capacidades en `openspec/specs/` | `ls openspec/specs` |
-| changes activos | 5 en `openspec/changes/` | `ls openspec/changes \| grep -v archive` |
-| versión | `0.20.0` | `cat VERSION` |
+| changes activos | 4 en `openspec/changes/` | `ls openspec/changes \| grep -v archive` |
+| versión | `0.22.1` | `cat VERSION` |
 | rama | `main`, al día con `origin/main` | `git log --oneline` |
 
 Los changes `channel-catalog-and-config`, `emission-channels`, `channel-menu`,
 `webview-background-audio`, `custom-shortcuts`, `iptv-channel` y `flux-channel`
 se archivaron el 2026-12-03 y sus specs se sincronizaron a `openspec/specs/`.
 Quedan abiertos `arcade-libretro-host`, `m1-release-and-rust-foundation`,
-`packaged-widevine`, `public-domain-tunnel` y `add-system-tray-client`.
+`packaged-widevine` y `public-domain-tunnel`. `add-system-tray-client` se
+archivó como reemplazado por el tray de Electron (ADR-0016); no sincronizó
+specs.
 
 ### Backend Rust y retiro de Python
 
@@ -159,8 +161,7 @@ publicar no requiere tocar GitHub (para frenarlo, se quita el label
 
 Pendiente de validación externa (no bloquea el código): probar el one-liner
 (`install.sh`) en un Linux limpio y en macOS sin Homebrew; validar IPTV con una
-playlist real; reproducir un canal DRM con cuenta real; y decidir si el tray
-client (`clients/tray/`) se integra al pipeline o se archiva.
+playlist real; y reproducir un canal DRM con cuenta real.
 
 ## Instalación en un clone nuevo
 
@@ -218,7 +219,6 @@ recompila si el binario de release es más viejo que las fuentes: después de un
 | `backend/systemd/` | unit de usuario para prod Linux | no se ejecuta en dev |
 | `frontend/src/` | UI: canales, temas, WebGL, cast | sin lógica de negocio de canales |
 | `frontend/electron/` | shell kiosko y resolución del sidecar | sin lógica de canales |
-| `clients/tray/` | app Tauri de bandeja (pairing + WS) | no forma parte del kiosko ni del backend |
 | `scripts/` | gate, packaging, verificación y dev | no implementa runtime |
 | `.github/workflows/` | CI, release-please y release | no define comportamiento de canales |
 | `openspec/` | **fuente de verdad** de specs y changes | no es documentación de arquitectura |
@@ -277,7 +277,7 @@ navegador o Electron. Documentar cualquier atajo nuevo acá.
 | auto-merge del release | `release-automerge.yml` con `RELEASE_PAT` tras `ci` verde | sin PAT no mergea; `GITHUB_TOKEN` no dispararía release-please |
 | publish con `--clobber` | si el job falla a mitad quedan assets faltando | desde el fix sólo se suben archivos |
 | salida del kiosko | `⌘⇧Q` con confirmación + botón en Ajustes | no romper esos dos caminos |
-| tray client | Tauri 2 compila; el release empaqueta deb/AppImage/dmg (ADR-0015) | falta validar el binario y el pairing/WS en un escritorio real (12.6) |
+| tray | el de Electron controla canal/volumen/modos/remote (ADR-0016) | no reintroducir un cliente separado |
 | Arcade pendiente | `arcade-libretro-host` 30/32 | medición fps/CPU y sincronía A/V fina |
 | cores libretro | buildbot publica sólo `latest`; el pin es por contenido | linux/x86_64 regenerado 2026-12-03 (requiere release); si vuelve a cambiar el nightly, regenerar `cores.lock.json` |
 | plataformas de cores | sólo `apple/osx/arm64` y `linux/x86_64` | agregar al lock con `scripts/update-cores.sh <plataforma>` |

@@ -27,8 +27,9 @@ The UI SHALL show the current channel's view fullscreen via React components ren
 
 The kiosk SHALL leave the foreground without quitting: closing or sending it to
 the background SHALL hide the window while keeping the backend and channel
-alive. A tray icon SHALL offer `Abrir Cátodo`, `Enviar a segundo plano` and
-`Salir de Cátodo`; without a tray the window SHALL minimize. A second launch,
+alive. A tray icon SHALL offer `Abrir Cátodo`, `Enviar a segundo plano`,
+play/pause, volumen ±, presets de modo, `Abrir control remoto` y `Salir de
+Cátodo`; without a tray the window SHALL minimize. A second launch,
 macOS dock activation, the tray and `Ctrl/Cmd+Shift+H` SHALL restore the
 existing window, not start another instance.
 
@@ -46,6 +47,16 @@ existing window, not start another instance.
 
 - **WHEN** the operator chooses `Abrir Cátodo` from the tray
 - **THEN** the kiosk returns to the foreground on the same channel.
+
+#### Scenario: Tray playback and volume
+
+- **WHEN** the operator chooses play/pause or volume ± in the tray
+- **THEN** the local backend receives the same command as the in-app controls and the menu reflects the new state within two seconds.
+
+#### Scenario: Tray mode preset
+
+- **WHEN** the operator picks a preset from the tray's `Modos` submenu
+- **THEN** the backend applies it atomically and the kiosk reflects the new theme, layout and favorites.
 
 #### Scenario: Quit from the tray
 

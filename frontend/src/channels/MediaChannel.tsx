@@ -515,6 +515,14 @@ export default function MediaChannel({
       setIsPlaying(false);
     }
   };
+  const trayToggleRef = useRef<() => void>(() => {});
+  trayToggleRef.current = togglePlay;
+  useEffect(() => {
+    const off = window.catodo?.onTrayToggle?.(() => trayToggleRef.current());
+    return () => {
+      off?.();
+    };
+  }, []);
 
   const seekTo = (fraction: number) => {
     const v = videoRef.current;
