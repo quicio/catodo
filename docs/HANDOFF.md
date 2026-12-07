@@ -172,7 +172,8 @@ Quedan pendientes el paquete Arch/RPM, el auto-update real y macOS. En la VM
 Debian 12 también se probó el updater con un feed local: AppImage `0.25.0`
 detectó `0.25.2`, descargó el AppImage y verificó su SHA-512
 (`PENDING-SHA512=29730d…`); el reinicio/reemplazo automático se validó antes
-en el host, no dentro de la VM.
+en el host, no dentro de la VM. La VM `vm-0251.qcow2` quedó con Cátodo 0.25.1
+instalado y apagada, lista para probar el update real cuando exista 0.25.2.
 - Arcade embebido (ADR-0008): host libretro in-process con video crudo RGB565 y
   audio PCM por WebSocket, H.264 como fallback (ADR-0009). Sistemas NES, SNES,
   GB/GBC, GBA, N64, PSX y Genesis; los cores se descargan on-demand desde el
