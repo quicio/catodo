@@ -385,12 +385,19 @@ launch_electron() {
     ELECTRON_PID=$!
 }
 
-launch_electron
+# Flags extra para Electron (ej. Wayland: --ozone-platform=wayland).
+ELECTRON_EXTRA=()
+if [ -n "${CATODO_DEV_ELECTRON_FLAGS:-}" ]; then
+    # shellcheck disable=SC2206
+    ELECTRON_EXTRA=(${CATODO_DEV_ELECTRON_FLAGS})
+fi
+
+launch_electron "${ELECTRON_EXTRA[@]}"
 sleep 4
 if ! kill -0 "$ELECTRON_PID" 2>/dev/null && grep -qE "zygote_host|Check failed|sandbox" "$ELECTRON_LOG"; then
     echo "    Electron crasheó por restricciones del sandbox del entorno."
     echo "    Reintentando con --no-sandbox..."
-    launch_electron --no-sandbox
+    launch_electron "${ELECTRON_EXTRA[@]}" --no-sandbox
     sleep 2
 fi
 
