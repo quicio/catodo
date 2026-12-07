@@ -110,5 +110,8 @@
         "repo": "catodo"
       }
     ]
+  },
+  "optionalDependencies": {
+    "electron-builder-squirrel-windows": "^26.18.0"
   }
 }
