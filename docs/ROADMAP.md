@@ -42,7 +42,7 @@ milestones y el criterio de salida de cada uno.
 | `flux-torrent-cache-events` | 11/18 | upload `.torrent`, LRU de caché y paridad de eventos |
 | `tv-kiosk-polish` | 10/16 | escala TV, overscan, `ui_scale` en webviews y jerarquía de Flux |
 | `macos-signing-and-autoupdate` | 0/13 | firma/notarización, `latest-mac.yml` y auto-update macOS |
-| `iptv-live-validation` | 2/12 | validación con playlist real y evidencia |
+| `iptv-live-validation` | 3/12 | validación con playlist real y evidencia |
 
 Changes archivados el 2026-12-07: `add-system-tray-client` (reemplazado por el
 tray de Electron, ADR-0016; no sincronizó specs).
