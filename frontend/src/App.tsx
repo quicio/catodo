@@ -514,6 +514,12 @@ export default function App() {
   }, [uiScale]);
 
   useEffect(() => {
+    console.info(
+      `[viewport] ${window.innerWidth}x${window.innerHeight} dpr=${window.devicePixelRatio} screen=${screen.width}x${screen.height} scale=${uiScale}`,
+    );
+  }, [uiScale]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const typing =

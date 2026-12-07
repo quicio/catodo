@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useUiScale } from "../theme";
 
 interface WebChannelState {
   url: string;
@@ -15,9 +16,11 @@ const UA_ALIASES: Record<string, string> = {
 };
 
 export default function WebChannel({ channelId, active = true }: { channelId: string; active?: boolean }) {
+  const { scale } = useUiScale();
   const [st, setSt] = useState<WebChannelState | null>(null);
   const [loaded, setLoaded] = useState(false);
   const webviewRef = useRef<HTMLElement>(null);
+  const baseZoomRef = useRef(1);
 
   useEffect(() => {
     setLoaded(false);
@@ -47,16 +50,36 @@ export default function WebChannel({ channelId, active = true }: { channelId: st
       removeEventListener: (ev: string, cb: () => void) => void;
       setZoomFactor: (z: number) => void;
     };
+    const applyZoom = () => {
+      try {
+        const width = window.innerWidth;
+        const base = width > 1920 ? 1920 / width : 1;
+        baseZoomRef.current = base;
+        wv.setZoomFactor(base * scale);
+      } catch {
+        // Un webview que todavía no tiene guest no acepta zoom.
+      }
+    };
     const onReady = () => {
       setLoaded(true);
-      try {
-        const w = window.innerWidth;
-        if (w > 1920) wv.setZoomFactor(1920 / w);
-      } catch {}
+      applyZoom();
     };
     wv.addEventListener("dom-ready", onReady);
+    applyZoom();
     return () => wv.removeEventListener("dom-ready", onReady);
-  }, [st?.url]);
+  }, [st?.url, scale]);
+
+  useEffect(() => {
+    if (!loaded || !webviewRef.current) return;
+    const wv = webviewRef.current as unknown as {
+      setZoomFactor: (z: number) => void;
+    };
+    try {
+      wv.setZoomFactor(baseZoomRef.current * scale);
+    } catch {
+      // El guest puede estar recargando.
+    }
+  }, [scale, loaded]);
 
   // Keep-alive: el webview queda montado oculto al cambiar de canal. Cuando el
   // canal pasa a segundo plano, pausamos los medios para que el video quede

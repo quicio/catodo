@@ -118,10 +118,10 @@ export const RADIUS_PRESETS: Record<ShapeId, { sm: string; md: string; lg: strin
   pill: { sm: "999px", md: "999px", lg: "24px" },
 };
 
-export const DENSITY_PRESETS: Record<DensityId, { fontSize: string; space: string }> = {
-  compact: { fontSize: "14px", space: "0.85" },
-  comfortable: { fontSize: "16px", space: "1" },
-  spacious: { fontSize: "18px", space: "1.2" },
+export const DENSITY_PRESETS: Record<DensityId, { fontSize: string; space: string; scale: string }> = {
+  compact: { fontSize: "14px", space: "0.85", scale: "0.92" },
+  comfortable: { fontSize: "16px", space: "1", scale: "1" },
+  spacious: { fontSize: "18px", space: "1.2", scale: "1.12" },
 };
 
 // ---------------------------------------------------------------------------
@@ -259,6 +259,7 @@ export function applyTheme(theme: Theme | null, overrides: ThemeOverrides = {}) 
   const density = DENSITY_PRESETS[m.density];
   root.style.setProperty("--font-size-base", density.fontSize);
   root.style.setProperty("--space-scale", density.space);
+  root.style.setProperty("--density-scale", density.scale);
   root.style.fontSize = density.fontSize;
   root.dataset.crt = m.crt ? "on" : "off";
   root.dataset.glow = m.glow ? "on" : "off";

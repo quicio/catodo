@@ -46,7 +46,6 @@ export default function ChannelMenu({
       >
         <header className="channel-menu-head">
           <span>CANALES</span>
-          <span className="channel-menu-hint">TAB / ESC</span>
         </header>
 
         <div className="channel-menu-list">

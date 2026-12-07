@@ -755,6 +755,14 @@ function patchDolbyCodecs(contents) {
 function createWindow() {
   const display = screen.getPrimaryDisplay();
   const { width, height } = display.workAreaSize;
+  try {
+    fs.appendFileSync(
+      "/tmp/catodo-dev.log",
+      `\n[DISPLAY] workArea=${width}x${height} scale=${display.scaleFactor} bounds=${display.bounds.width}x${display.bounds.height}\n`,
+    );
+  } catch {
+    /* best effort */
+  }
 
   const win = new BrowserWindow({
     width,
