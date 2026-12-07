@@ -152,7 +152,7 @@ async fn ensure_thumb(source: &Path, target: &Path) -> bool {
         .unwrap_or_default()
         .as_nanos();
     let temp = target.with_file_name(format!(".{unique}.tmp.jpg"));
-    let mut command = Command::new(crate::iptv::resolve_binary("ffmpeg"));
+    let mut command = Command::new(crate::ffmpeg::resolve_binary("ffmpeg"));
     command
         .args([
             "-hide_banner",

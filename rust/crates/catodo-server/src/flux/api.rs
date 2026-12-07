@@ -294,8 +294,8 @@ async fn ensure_native(
                     .collect::<String>(),
             )
         };
-        let ffprobe = crate::iptv::resolve_binary("ffprobe");
-        match crate::iptv::probe_source(&ffprobe, source, &header_block, Duration::from_secs(6))
+        let ffprobe = crate::ffmpeg::resolve_binary("ffprobe");
+        match crate::ffmpeg::probe_source(&ffprobe, source, &header_block, Duration::from_secs(6))
             .await
         {
             Ok(codecs) => {
@@ -396,12 +396,12 @@ async fn remux_stream(
                 .collect::<String>(),
         )
     };
-    let ffprobe = crate::iptv::resolve_binary("ffprobe");
-    let codecs = crate::iptv::probe_source(&ffprobe, &url, &header_block, Duration::from_secs(6))
+    let ffprobe = crate::ffmpeg::resolve_binary("ffprobe");
+    let codecs = crate::ffmpeg::probe_source(&ffprobe, &url, &header_block, Duration::from_secs(6))
         .await
         .unwrap_or_default();
-    let args = crate::iptv::ffmpeg_args_with_tracks(&url, &header_block, &codecs, start, audio);
-    let ffmpeg = crate::iptv::resolve_binary("ffmpeg");
+    let args = crate::ffmpeg::ffmpeg_args_with_tracks(&url, &header_block, &codecs, start, audio);
+    let ffmpeg = crate::ffmpeg::resolve_binary("ffmpeg");
     let mut child = match Command::new(ffmpeg)
         .args(&args)
         .stdin(Stdio::null())
@@ -634,7 +634,7 @@ pub async fn embedded_subtitle(
         }
         _ => return error_response(StatusCode::NOT_FOUND, "fuente sin subtítulos"),
     };
-    let ffmpeg = crate::iptv::resolve_binary("ffmpeg");
+    let ffmpeg = crate::ffmpeg::resolve_binary("ffmpeg");
     let mut command = Command::new(ffmpeg);
     command.args(["-v", "error"]);
     if !handle.headers.is_empty() {

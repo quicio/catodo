@@ -110,8 +110,11 @@ Quedan abiertos `arcade-libretro-host`, `m1-release-and-rust-foundation`,
   `flux_cache_dir`/`flux_cache_max_gb`/`flux_max_peers`/`flux_seed_enabled` son
   local-only. Media y Flux comparten `PlayerPanel`, skins y formatos; el
   subtítulo elegido sobrevive al empezar la reproducción y los `.srt` en
-  UTF-16/Latin-1 se convierten a WebVTT. `.torrent` upload, LRU de caché y
-  paridad completa de eventos quedan para la próxima etapa.
+  UTF-16/Latin-1 se convierten a WebVTT. Los helpers de ffmpeg viven en
+  `ffmpeg.rs` (no en `iptv.rs`); H.264 y AV1 se copian sin transcodificar y el
+  resto usa libx264. Medición: 12 s de AV1 copiado consumen ~0,6 s de CPU vs
+  ~17 s con libx264. `.torrent` upload, LRU de caché y paridad completa de
+  eventos quedan para la próxima etapa.
 - Atajos: `Tab` menú vertical, `Alt+C` + número para salto
   arbitrario, `Shift+C` abre Ajustes como drawer sobre cualquier canal sin
   desmontarlo (los webviews lo reenvían si el foco no está en un input), y
@@ -206,7 +209,7 @@ recompila si el binario de release es más viejo que las fuentes: después de un
 | `rust/crates/catodo-server/src/manager.rs` | registro/orden de canales, ciclo de vida | no dibuja UI |
 | `rust/crates/catodo-server/src/plugins.rs` | plugins declarativos (`manifest.json`) | no ejecuta código de terceros |
 | `rust/crates/catodo-server/src/store.rs` | persistencia de estado de usuario | no expone HTTP |
-| `rust/crates/catodo-server/src/{media,lyrics,cast,arcade,iptv,mqtt}.rs` | servicios por dominio | no conocen React |
+| `rust/crates/catodo-server/src/{media,lyrics,cast,arcade,iptv,ffmpeg,mqtt}.rs` | servicios por dominio | no conocen React |
 | `backend/static/` | frontend compilado + remote PWA + cast | no contiene lógica de canales |
 | `backend/systemd/` | unit de usuario para prod Linux | no se ejecuta en dev |
 | `frontend/src/` | UI: canales, temas, WebGL, cast | sin lógica de negocio de canales |

@@ -15,7 +15,7 @@ use tokio::sync::{Mutex, RwLock};
 use crate::channels::Channel;
 use crate::config::RuntimeConfig;
 use crate::events::EventBroker;
-use crate::iptv::resolve_binary;
+use crate::ffmpeg::resolve_binary;
 use crate::store::Store;
 
 const VIDEO_EXTS: &[&str] = &["mp4", "mkv", "avi", "webm", "mov"];

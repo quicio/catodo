@@ -6,6 +6,7 @@ pub mod cast;
 pub mod channels;
 pub mod config;
 pub mod events;
+pub mod ffmpeg;
 pub mod flux;
 pub mod frames;
 pub mod idle;

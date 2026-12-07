@@ -45,7 +45,7 @@ pub(crate) fn is_browser_audio(codec: Option<&str>) -> bool {
 }
 
 pub async fn probe_tracks(url: &str, headers: &[(String, String)]) -> Result<MediaTracks> {
-    let ffprobe = crate::iptv::resolve_binary("ffprobe");
+    let ffprobe = crate::ffmpeg::resolve_binary("ffprobe");
     let mut command = Command::new(ffprobe);
     command.args([
         "-v",
