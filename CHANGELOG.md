@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.25.0](https://github.com/quicio/catodo/compare/v0.24.1...v0.25.0) (2026-12-07)
+
+
+### Features
+
+* **flux:** aceptar .torrent y exponer cache y eventos ([fb81a1e](https://github.com/quicio/catodo/commit/fb81a1e74b6095f3b59b14e3d16fe045723eac34))
+* **tv:** escala, overscan y ui_scale en webviews ([f72f57a](https://github.com/quicio/catodo/commit/f72f57a4fcb4884761f16f45eebf8e113e809c89))
+
 ## [0.24.1](https://github.com/quicio/catodo/compare/v0.24.0...v0.24.1) (2026-12-07)
 
 
