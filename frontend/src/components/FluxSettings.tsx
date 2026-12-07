@@ -240,15 +240,15 @@ export default function FluxSettings() {
             color: "var(--text-dim)",
           }}
         >
-          Fuentes de addons y motor P2P del canal Flux. Se valida el manifest al
-          agregar; no se ejecuta código de terceros.
+          Fuentes de contenido y motor P2P del canal Flux. Cátodo valida la
+          fuente al agregarla; no ejecuta código de terceros.
         </div>
       </div>
 
-      <div style={sectionLabel}>SKIN DEL CANAL</div>
+      <div style={sectionLabel}>ESTILO DEL CANAL</div>
       <div style={{ padding: "0 4px 4px" }}>
         <label className="flux-skin">
-          <span>SKIN</span>
+          <span>ESTILO</span>
           <select value={skinId} onChange={(event) => setSkin(event.target.value)}>
             {MEDIA_SKINS.map((entry) => (
               <option key={entry.id} value={entry.id}>
@@ -616,7 +616,7 @@ export default function FluxSettings() {
             />
           </label>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11, color: "var(--text-dim)" }}>
-            Máx. peers
+            Máx. pares
             <input
               style={{ ...inputStyle, flex: "0 0 92px", width: 92 }}
               type="number"
@@ -631,7 +631,7 @@ export default function FluxSettings() {
               checked={seedEnabled}
               onChange={(event) => setSeedEnabled(event.target.checked)}
             />
-            Seeding al cerrar
+            Compartir al cerrar
           </label>
           <button
             type="button"

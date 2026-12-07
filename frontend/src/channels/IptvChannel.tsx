@@ -341,7 +341,7 @@ export default function IptvChannel() {
                 ? data.count > 0
                   ? "No hay canales disponibles. Verificá de nuevo o mostrá los caídos."
                   : "La playlist no tiene canales."
-                : "Configurá `iptv_playlist` con un .m3u local o una URL."}
+                : "Abrí Ajustes con Shift+C y agregá una playlist M3U local o una URL."}
             </div>
           )}
         </div>
