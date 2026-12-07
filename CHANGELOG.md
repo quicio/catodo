@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.1](https://github.com/quicio/catodo/compare/v0.23.0...v0.23.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **build:** sincronizar el lockfile de electron-builder ([ce67530](https://github.com/quicio/catodo/commit/ce67530b7951d04c7e4596e4a7cb86306c1f11e5))
+
 ## [0.23.0](https://github.com/quicio/catodo/compare/v0.22.1...v0.23.0) (2026-12-07)
 
 
