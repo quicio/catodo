@@ -60,6 +60,14 @@ export default function App() {
   // está abierto y Escape sólo cierre el panel en vez de volver al Home.
   const settingsOpenRef = useRef(homeState.showConfig);
   settingsOpenRef.current = homeState.showConfig;
+  const modalOpenRef = useRef(false);
+  modalOpenRef.current = homeState.showConfig || homeState.showPair;
+
+  // Ajustes/Par son la capa superior: el menú de canales no puede quedar
+  // abierto encima ni debajo de un modal.
+  useEffect(() => {
+    if (homeState.showConfig || homeState.showPair) setMenuOpen(false);
+  }, [homeState.showConfig, homeState.showPair]);
 
   const uiScaleRef = useRef(uiScale);
   uiScaleRef.current = uiScale;
@@ -523,6 +531,9 @@ export default function App() {
       ) {
         return;
       }
+      // Con un modal abierto, las teclas pertenecen a la capa superior. El
+      // panel de Ajustes y el par manejan foco, flechas y Escape.
+      if (modalOpenRef.current) return;
       // Modo salto: Alt+C + dígitos. Enter o el timeout abren el canal.
       if (jumpActiveRef.current) {
         if (/^[0-9]$/.test(e.key)) {
@@ -620,6 +631,9 @@ export default function App() {
         (channel) => channel.id === stateRef.current.current_channel_id,
       )?.type;
       const arrowsBelongToChannel = activeType === "iptv";
+      const homeGridHasFocus = Boolean(
+        (document.activeElement as HTMLElement | null)?.closest(".home-grid"),
+      );
       if (e.key === "F11") {
         e.preventDefault();
         if (document.fullscreenElement) document.exitFullscreen();
@@ -649,10 +663,10 @@ export default function App() {
         api.volume("+").catch(console.warn);
       } else if (e.key === "-" || e.key === "_") {
         api.volume("-").catch(console.warn);
-      } else if (e.key === "ArrowUp" && !arrowsBelongToChannel) {
+      } else if (e.key === "ArrowUp" && !arrowsBelongToChannel && !homeGridHasFocus) {
         e.preventDefault();
         api.volume("+").catch(console.warn);
-      } else if (e.key === "ArrowDown" && !arrowsBelongToChannel) {
+      } else if (e.key === "ArrowDown" && !arrowsBelongToChannel && !homeGridHasFocus) {
         e.preventDefault();
         api.volume("-").catch(console.warn);
       }

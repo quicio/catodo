@@ -77,6 +77,39 @@ El AppImage Linux SHALL consultar el manifiesto `latest-linux.yml` de la última
 - **WHEN** no hay red o la release no tiene `latest-linux.yml`
 - **THEN** la app sigue funcionando y el error queda en el log sin molestar al operador
 
+### Requirement: Ajustes operables con teclado y remoto
+
+Con el panel de Ajustes abierto, las teclas SHALL pertenecer a la capa superior: ↑/↓ SHALL mover el foco entre controles, ←/→ SHALL alternar entre la navegación y el contenido, Enter/Espacio SHALL activar el control enfocado, Tab SHALL quedar atrapado dentro del panel y Escape SHALL cerrar solo Ajustes sin cambiar de canal. Los atajos globales (Tab de canales, volumen con flechas, salto Alt+C y atajos personalizados) SHALL quedar suspendidos mientras haya un modal abierto.
+
+#### Scenario: Navegar Ajustes con flechas
+
+- **WHEN** el operador abre Ajustes y presiona ↑/↓
+- **THEN** el foco recorre los controles visibles del panel y no se dispara el HUD de volumen
+
+#### Scenario: Tab no abre el menú de canales
+
+- **WHEN** Ajustes está abierto y el operador presiona Tab
+- **THEN** el foco cicla dentro del panel y el menú de canales no se abre encima
+
+#### Scenario: Escape cierra solo Ajustes
+
+- **WHEN** el operador presiona Escape con Ajustes abierto sobre un canal
+- **THEN** se cierra Ajustes y el canal sigue abierto en el mismo punto
+
+### Requirement: Escala legible a distancia de TV
+
+A partir de 1280 px de ancho, las etiquetas y el body de Ajustes SHALL usar una escala de TV (≥14 px para metadatos y ≥15 px para body), los controles SHALL tener al menos 44 px de alto y el panel SHALL ocupar hasta 1240 px o el ancho disponible. El acento de Ajustes SHALL seguir el color del canal activo.
+
+#### Scenario: Ajustes a 1920×1080
+
+- **WHEN** el panel se abre en un viewport de 1920×1080
+- **THEN** las etiquetas no bajan de 14 px y los botones/selects tienen un target cómodo para remoto
+
+#### Scenario: Acento por canal
+
+- **WHEN** el operador abre Ajustes sobre Flux
+- **THEN** la selección, el foco y los botones usan el violeta de Flux, no el verde global
+
 ### Requirement: Back navigation
 
 Escape SHALL first offer the active channel a chance to go back one step (cerrar overlays, player → ficha, catálogo → inicio, juego → sistemas) and only go to Home when the channel is already at its root. Gamepad B/Start/Select SHALL use the same path.

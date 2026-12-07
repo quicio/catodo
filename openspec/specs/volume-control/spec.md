@@ -14,8 +14,13 @@ The system SHALL apply volume changes to the default audio sink using an availab
 
 #### Scenario: Relative step
 
-- **WHEN** `POST /api/volume?level=+` is called
+- **WHEN** `POST /api/volume?level=+` or `POST /api/volume?level=%2B` is called
 - **THEN** the sink volume increases by 5 percentage points, clamped at 100.
+
+#### Scenario: Relative step from the UI
+
+- **WHEN** el frontend envía el nivel con `encodeURIComponent("+")` o `encodeURIComponent("-")`
+- **THEN** el backend acepta `%2B`/`%2D` igual que `+`/`-` y no responde 400.
 
 #### Scenario: No mixer available
 

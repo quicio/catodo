@@ -537,6 +537,17 @@ async fn channel_boxart(
     }
 }
 
+/// El frontend envía el nivel con `encodeURIComponent`, así que `+` llega
+/// como `%2B`. Aceptamos ambos para que subir volumen funcione con teclado,
+/// remoto y gamepad.
+fn volume_delta(value: &str) -> Option<i64> {
+    match value {
+        "+" | "%2B" => Some(5),
+        "-" | "%2D" => Some(-5),
+        _ => None,
+    }
+}
+
 async fn volume(State(state): State<ServerState>, RawQuery(query): RawQuery) -> ApiResult {
     let raw = query.unwrap_or_default();
     let level = raw
@@ -544,15 +555,13 @@ async fn volume(State(state): State<ServerState>, RawQuery(query): RawQuery) -> 
         .find_map(|pair| pair.split_once('=').filter(|(key, _)| *key == "level"))
         .map(|(_, value)| value)
         .ok_or_else(|| bad_request("missing 'level'"))?;
-    let level = match level {
-        "+" => state.manager.adjust_volume(5).await,
-        "-" => state.manager.adjust_volume(-5).await,
-        value => {
-            let parsed = value
-                .parse::<i64>()
-                .map_err(|_| bad_request("level must be int or +/-"))?;
-            state.manager.set_volume(parsed).await
-        }
+    let level = if let Some(delta) = volume_delta(level) {
+        state.manager.adjust_volume(delta).await
+    } else {
+        let parsed = level
+            .parse::<i64>()
+            .map_err(|_| bad_request("level must be int or +/-"))?;
+        state.manager.set_volume(parsed).await
     };
     Ok(Json(json!({ "ok": true, "volume": level })))
 }
@@ -747,4 +756,19 @@ async fn api_not_found() -> impl IntoResponse {
         StatusCode::NOT_FOUND,
         Json(json!({ "detail": "Not Found" })),
     )
+}
+
+#[cfg(test)]
+mod volume_tests {
+    use super::volume_delta;
+
+    #[test]
+    fn accepts_raw_and_percent_encoded_signs() {
+        assert_eq!(volume_delta("+"), Some(5));
+        assert_eq!(volume_delta("%2B"), Some(5));
+        assert_eq!(volume_delta("-"), Some(-5));
+        assert_eq!(volume_delta("%2D"), Some(-5));
+        assert_eq!(volume_delta("42"), None);
+        assert_eq!(volume_delta(""), None);
+    }
 }
