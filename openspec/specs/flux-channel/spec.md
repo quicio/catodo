@@ -147,9 +147,11 @@ Cuando termina un episodio de una serie, Flux SHALL avanzar automáticamente al 
 
 ### Requirement: Streaming Home
 
-Flux SHALL present its Home as a streaming surface with a spotlight, a recently
-watched row and horizontal rows for configured catalogs. The full catalog grid
-SHALL live behind a `Ver todos los catálogos` action. The operator SHALL persist
+Flux SHALL present its Home as a streaming surface with a rotating spotlight,
+a recently watched row and horizontal rows for configured catalogs. The
+spotlight SHALL mix movies and series from all configured rows, rotate
+automatically and allow manual navigation. The full catalog grid SHALL live
+behind a `Ver todos los catálogos` action. The operator SHALL persist
 which catalogs appear and how many items each row shows, up to 8 rows and 6–24
 items, defaulting to the first four enabled catalogs.
 
@@ -157,6 +159,16 @@ items, defaulting to the first four enabled catalogs.
 
 - **WHEN** the operator selects Netflix movies and series in the Flux settings
 - **THEN** the Home shows a Netflix movie row and a Netflix series row, each with the configured item count.
+
+#### Scenario: Spotlight rotativo
+
+- **WHEN** las filas del Home tienen películas y series con imagen
+- **THEN** el spotlight mezcla ambos tipos, rota automáticamente y permite avanzar/retroceder con flechas e indicadores
+
+#### Scenario: Spotlight sin contenido
+
+- **WHEN** ninguna fila tiene ítems con imagen
+- **THEN** el spotlight no se muestra (o cae al último visto si existe)
 
 #### Scenario: Empty selection
 

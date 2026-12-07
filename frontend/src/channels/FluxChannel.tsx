@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   api,
   type FluxCatalogItem,
   type FluxCatalogRef,
   type FluxHistoryEntry,
+  type FluxHomeRow,
   type FluxMeta,
   type FluxState,
   type FluxStream,
@@ -114,6 +115,44 @@ function isPlayable(stream: FluxStream): boolean {
   return (
     stream.kind === "direct" || stream.kind === "hls" || stream.kind === "torrent"
   );
+}
+
+function shuffle<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(Math.random() * (index + 1));
+    [copy[index], copy[swap]] = [copy[swap], copy[index]];
+  }
+  return copy;
+}
+
+/// Mezcla películas, series y otros tipos de todas las filas para que el
+/// spotlight no sea siempre el primer ítem del primer catálogo.
+function buildSpotlightPool(rows: FluxHomeRow[]): FluxCatalogItem[] {
+  const seen = new Set<string>();
+  const movies: FluxCatalogItem[] = [];
+  const series: FluxCatalogItem[] = [];
+  const others: FluxCatalogItem[] = [];
+  for (const row of rows) {
+    for (const item of row.items) {
+      const key = `${item.type}:${item.id}`;
+      if (seen.has(key) || (!item.background && !item.poster)) continue;
+      seen.add(key);
+      if (item.type === "movie") movies.push(item);
+      else if (item.type === "series") series.push(item);
+      else others.push(item);
+    }
+  }
+  const mixed: FluxCatalogItem[] = [];
+  const movieQueue = shuffle(movies);
+  const seriesQueue = shuffle(series);
+  const otherQueue = shuffle(others);
+  while (movieQueue.length || seriesQueue.length || otherQueue.length) {
+    if (movieQueue.length) mixed.push(movieQueue.pop()!);
+    if (seriesQueue.length) mixed.push(seriesQueue.pop()!);
+    if (otherQueue.length) mixed.push(otherQueue.pop()!);
+  }
+  return mixed.slice(0, 8);
 }
 
 function kindLabel(kind: FluxStream["kind"]): string {
@@ -1013,6 +1052,24 @@ export default function FluxChannel() {
   const [homeRevision, setHomeRevision] = useState(0);
   const homeRequested = useRef(false);
   const lastAddonRef = useRef<string | null>(null);
+  const spotlightPool = useMemo(
+    () => buildSpotlightPool(state?.home_rows ?? []),
+    [state?.home_rows],
+  );
+  const [spotlightIndex, setSpotlightIndex] = useState(0);
+  const [spotlightPaused, setSpotlightPaused] = useState(false);
+
+  useEffect(() => {
+    setSpotlightIndex(0);
+  }, [spotlightPool]);
+
+  useEffect(() => {
+    if (spotlightPaused || spotlightPool.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setSpotlightIndex((index) => (index + 1) % spotlightPool.length);
+    }, 9000);
+    return () => window.clearInterval(timer);
+  }, [spotlightPaused, spotlightPool.length]);
 
   const load = async () => {
     try {
@@ -1250,10 +1307,7 @@ export default function FluxChannel() {
   const stage = state?.stage ?? "home";
   const homeRows = state?.home_rows ?? [];
   const history = state?.history ?? [];
-  const spotlightItem =
-    homeRows
-      .flatMap((row) => row.items)
-      .find((item) => item.background || item.poster) ?? null;
+  const spotlightItem = spotlightPool[spotlightIndex] ?? spotlightPool[0] ?? null;
   const spotlightHistory = spotlightItem
     ? null
     : history.find((entry) => entry.background || entry.poster) ?? null;
@@ -1467,6 +1521,8 @@ export default function FluxChannel() {
                 {spotlightItem ? (
                   <section
                     className="flux-spotlight"
+                    onMouseEnter={() => setSpotlightPaused(true)}
+                    onMouseLeave={() => setSpotlightPaused(false)}
                     style={
                       spotlightItem.background || spotlightItem.poster
                         ? {
@@ -1502,6 +1558,50 @@ export default function FluxChannel() {
                         </button>
                       </div>
                     </div>
+                    {spotlightPool.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          className="flux-spotlight-nav prev"
+                          aria-label="Destacado anterior"
+                          onClick={() =>
+                            setSpotlightIndex(
+                              (index) =>
+                                (index - 1 + spotlightPool.length) % spotlightPool.length,
+                            )
+                          }
+                        >
+                          ‹
+                        </button>
+                        <button
+                          type="button"
+                          className="flux-spotlight-nav next"
+                          aria-label="Siguiente destacado"
+                          onClick={() =>
+                            setSpotlightIndex(
+                              (index) => (index + 1) % spotlightPool.length,
+                            )
+                          }
+                        >
+                          ›
+                        </button>
+                        <div className="flux-spotlight-dots" role="tablist" aria-label="Destacados">
+                          {spotlightPool.map((item, index) => (
+                            <button
+                              key={`${item.type}:${item.id}`}
+                              type="button"
+                              role="tab"
+                              aria-selected={index === spotlightIndex}
+                              aria-label={`Destacado ${index + 1}: ${item.name}`}
+                              className={`flux-spotlight-dot ${
+                                index === spotlightIndex ? "active" : ""
+                              }`}
+                              onClick={() => setSpotlightIndex(index)}
+                            />
+                          ))}
+                        </div>
+                      </>
+                    )}
                   </section>
                 ) : spotlightHistory ? (
                   <section

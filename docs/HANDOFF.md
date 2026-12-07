@@ -106,7 +106,9 @@ Quedan abiertos `arcade-libretro-host`, `m1-release-and-rust-foundation`,
   borra parciales al detener. El progreso/reanudación vive en
   `flux_progress.json` (cap 200). `ffprobe` expone pistas de audio/subtítulos
   del stream; el player permite cambiarlas y extrae subtítulos embebidos como
-  WebVTT. Flux comparte las skins de Media (`catodo:media-skin:v2`). Los límites
+  WebVTT. El Home tiene un spotlight rotativo que mezcla películas y series de
+  todas las filas, con flechas/indicadores y pausa al pasar el mouse. Flux
+  comparte las skins de Media (`catodo:media-skin:v2`). Los límites
   `flux_cache_dir`/`flux_cache_max_gb`/`flux_max_peers`/`flux_seed_enabled` son
   local-only. Media y Flux comparten `PlayerPanel`, skins y formatos; el
   subtítulo elegido sobrevive al empezar la reproducción y los `.srt` en
