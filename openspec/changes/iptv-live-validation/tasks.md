@@ -2,7 +2,7 @@
 
 ## 1. Playlist de prueba
 
-- [ ] 1.1 Elegir una playlist M3U/M3U8 pública y estable con varios grupos y canales caídos; documentar la URL, fecha y licencia.
+- [x] 1.1 Elegir una playlist M3U/M3U8 pública y estable con varios grupos y canales caídos; documentar la URL, fecha y licencia.
 - [ ] 1.2 Guardar una copia local mínima como fixture de test sin distribuir canales de terceros en el repo.
 
 ## 2. Validación funcional
@@ -20,7 +20,7 @@
 
 ## 4. Evidencia y cierre
 
-- [ ] 4.1 Registrar en `docs/HANDOFF.md` fecha, fuente, cantidad de canales/grupos, caídos y resultados.
+- [x] 4.1 Registrar en `docs/HANDOFF.md` fecha, fuente, cantidad de canales/grupos, caídos y resultados.
 - [ ] 4.2 Actualizar `docs/ROADMAP.md` y la spec IPTV con el resultado.
 - [ ] 4.3 Ejecutar `./scripts/check.sh` y `openspec validate iptv-live-validation --strict`; verificar ambos.
 

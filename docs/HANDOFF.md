@@ -147,6 +147,17 @@ Quedan abiertos `arcade-libretro-host`, `m1-release-and-rust-foundation`,
   Flux agrega la primera fuente inline desde su onboarding, con buscador
   deshabilitado mientras no haya fuentes. Se completaron los overrides de
   `prefers-reduced-motion`, landmarks y labels de selects.
+- Escala y validación 0.24.x: `ui_scale`/densidad ahora llegan al contenido de
+  los `<webview>` (zoom combinado con el base 1920), el kiosko tiene área segura
+  `--safe-x/y` para overscan, el menú de canales muestra una sola leyenda y el
+  onboarding de Flux usa una sola marca. El backend expone logs de
+  `workAreaSize`/`scaleFactor` y viewport para diagnosticar Wayland.
+  Flux acepta `.torrent` por `POST /api/flux/torrent`, muestra uso/limpieza de
+  caché y publica `cache` en el estado/eventos; el motor protege el torrent
+  activo al evictar. Validado con la playlist pública `iptv-org` (11.608
+  canales, 191 grupos) y con Widevine `com.widevine.alpha` disponible en el
+  AppImage 0.24.1. Siguen bloqueadas las validaciones que dependen de macOS
+  firmado, cuenta DRM, VM Linux limpia y playlist real de un proveedor.
 - Arcade embebido (ADR-0008): host libretro in-process con video crudo RGB565 y
   audio PCM por WebSocket, H.264 como fallback (ADR-0009). Sistemas NES, SNES,
   GB/GBC, GBA, N64, PSX y Genesis; los cores se descargan on-demand desde el
