@@ -48,6 +48,7 @@ pub const KEYS: &[&str] = &[
     "arcade_monitor_screen_width",
     "arcade_monitor_screen_height",
     "arcade_cores_dir",
+    "transcode_encoder",
     "resume_last_channel",
     "spotify_enabled",
     "spotify_minimize_on_launch",
@@ -202,6 +203,8 @@ pub fn default_value(key: &str) -> Option<Value> {
         "arcade_monitor_screen_width" => json!(68.25),
         "arcade_monitor_screen_height" => json!(82.4),
         "arcade_cores_dir" => Value::String(env_or("CATODO_CORES_DIR", "")),
+        // auto: NVENC si ffmpeg lo soporta; libx264: CPU; nvenc: forzar GPU.
+        "transcode_encoder" => json!("auto"),
         "resume_last_channel" => json!(true),
         "spotify_enabled" => json!(true),
         "spotify_minimize_on_launch" => json!(true),

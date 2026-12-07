@@ -629,7 +629,12 @@ impl Channel for IptvChannel {
             Some(codecs) => codecs,
             None => probe_codecs(&self.ffprobe, &entry.url, &headers).await,
         };
-        let args = ffmpeg_args(&entry.url, &headers, &codecs);
+        let encoder = self
+            .config
+            .get_string("transcode_encoder")
+            .await
+            .unwrap_or_else(|| "auto".to_string());
+        let args = ffmpeg_args(&entry.url, &headers, &codecs, &encoder);
         tracing::debug!(
             channel = %entry.name,
             url = %entry.url,

@@ -2,10 +2,32 @@
 //! argumentos para servir un fMP4 fragmentado. Los usan IPTV, Flux y Media.
 
 use std::process::Stdio;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
 use tokio::process::Command;
+
+/// ¿El ffmpeg instalado puede usar NVENC? Se detecta una vez por proceso.
+pub(crate) fn nvenc_available() -> bool {
+    static AVAILABLE: OnceLock<bool> = OnceLock::new();
+    *AVAILABLE.get_or_init(|| {
+        match std::process::Command::new(resolve_binary("ffmpeg"))
+            .args(["-hide_banner", "-encoders"])
+            .output()
+        {
+            Ok(output) => String::from_utf8_lossy(&output.stdout).contains("h264_nvenc"),
+            Err(_) => false,
+        }
+    })
+}
+
+fn nvenc_enabled(encoder: &str) -> bool {
+    match encoder {
+        "nvenc" | "auto" => nvenc_available(),
+        _ => false,
+    }
+}
 
 /// Resuelve un binario por PATH y, si no aparece, por las rutas habituales de
 /// Homebrew/MacPorts (la app abierta desde Finder no hereda el PATH del shell).
@@ -130,8 +152,9 @@ pub(crate) fn ffmpeg_args_with_start(
     headers: &Option<String>,
     codecs: &SourceCodecs,
     start: f64,
+    encoder: &str,
 ) -> Vec<String> {
-    let mut args = ffmpeg_args(url, headers, codecs);
+    let mut args = ffmpeg_args(url, headers, codecs, encoder);
     if start > 0.0 {
         if let Some(index) = args.iter().position(|arg| arg == "-i") {
             args.splice(index..index, ["-ss".to_string(), format!("{start:.3}")]);
@@ -146,8 +169,9 @@ pub(crate) fn ffmpeg_args_with_tracks(
     codecs: &SourceCodecs,
     start: f64,
     audio: Option<usize>,
+    encoder: &str,
 ) -> Vec<String> {
-    let mut args = ffmpeg_args_with_start(url, headers, codecs, start);
+    let mut args = ffmpeg_args_with_start(url, headers, codecs, start, encoder);
     if let Some(audio) = audio {
         if let Some(index) = args.iter().position(|arg| arg == "-i") {
             args.splice(
@@ -168,6 +192,7 @@ pub(crate) fn ffmpeg_args(
     url: &str,
     headers: &Option<String>,
     codecs: &SourceCodecs,
+    encoder: &str,
 ) -> Vec<String> {
     let mut args = vec![
         "-hide_banner".to_string(),
@@ -187,6 +212,23 @@ pub(crate) fn ffmpeg_args(
     // clip 1080p); copiarlo evita el transcode completo. H.264 también se copia.
     if matches!(codecs.video.as_deref(), Some("h264" | "av1")) {
         args.extend(["-c:v", "copy"].map(str::to_string));
+    } else if nvenc_enabled(encoder) {
+        args.extend(["-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ll"].map(str::to_string));
+        // HEVC/VP9 se pueden decodificar en la GPU; el resto se decodifica en
+        // CPU y sólo se acelera el encode.
+        if matches!(codecs.video.as_deref(), Some("hevc" | "vp9")) {
+            if let Some(index) = args.iter().position(|arg| arg == "-i") {
+                args.splice(
+                    index..index,
+                    [
+                        "-hwaccel".to_string(),
+                        "cuda".to_string(),
+                        "-hwaccel_output_format".to_string(),
+                        "cuda".to_string(),
+                    ],
+                );
+            }
+        }
     } else {
         args.extend(
             [
@@ -231,7 +273,7 @@ mod tests {
             video: Some("h264".to_string()),
             audio: Some("aac".to_string()),
         };
-        let copy = ffmpeg_args("https://s/a.m3u8", &None, &codecs);
+        let copy = ffmpeg_args("https://s/a.m3u8", &None, &codecs, "libx264");
         assert!(copy.contains(&"copy".to_string()));
         assert!(!copy.contains(&"libx264".to_string()));
         assert!(copy.contains(&"frag_keyframe+empty_moov+default_base_moof".to_string()));
@@ -244,7 +286,7 @@ mod tests {
             video: Some("av1".to_string()),
             audio: Some("opus".to_string()),
         };
-        let copy = ffmpeg_args("https://s/a.mkv", &None, &codecs);
+        let copy = ffmpeg_args("https://s/a.mkv", &None, &codecs, "libx264");
         assert!(copy.contains(&"copy".to_string()));
         assert!(!copy.contains(&"libx264".to_string()));
     }
@@ -259,10 +301,25 @@ mod tests {
             "https://s/a.ts",
             &Some("Referer: x\r\n".to_string()),
             &codecs,
+            "libx264",
         );
         assert!(args.contains(&"libx264".to_string()));
         assert!(args.contains(&"aac".to_string()));
         assert!(args.contains(&"Referer: x\r\n".to_string()));
+    }
+
+    #[test]
+    fn nvenc_uses_gpu_when_available() {
+        if !nvenc_available() {
+            return;
+        }
+        let codecs = SourceCodecs {
+            video: Some("hevc".to_string()),
+            audio: Some("aac".to_string()),
+        };
+        let args = ffmpeg_args("https://s/a.mkv", &None, &codecs, "nvenc");
+        assert!(args.contains(&"h264_nvenc".to_string()));
+        assert!(args.windows(2).any(|pair| pair == ["-hwaccel", "cuda"]));
     }
 
     #[test]
@@ -273,6 +330,7 @@ mod tests {
             &SourceCodecs::default(),
             0.0,
             Some(2),
+            "libx264",
         );
         assert!(args.windows(2).any(|pair| pair == ["-map", "0:v:0"]));
         assert!(args.windows(2).any(|pair| pair == ["-map", "0:2"]));

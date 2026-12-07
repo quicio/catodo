@@ -224,6 +224,11 @@ pub async fn stream(
         .and_then(|value| value.parse::<f64>().ok())
         .unwrap_or(0.0)
         .max(0.0);
+    let encoder = state
+        .config
+        .get_string("transcode_encoder")
+        .await
+        .unwrap_or_else(|| "auto".to_string());
     match handle.kind.as_str() {
         "direct" => {
             let native = ensure_native(
@@ -237,10 +242,26 @@ pub async fn stream(
             if native && start == 0.0 && handle.audio_track.is_none() {
                 direct_stream(&state, handle, &headers).await
             } else {
-                remux_stream(handle.url, handle.headers, start, handle.audio_track).await
+                remux_stream(
+                    handle.url,
+                    handle.headers,
+                    start,
+                    handle.audio_track,
+                    &encoder,
+                )
+                .await
             }
         }
-        "hls" => remux_stream(handle.url, handle.headers, start, handle.audio_track).await,
+        "hls" => {
+            remux_stream(
+                handle.url,
+                handle.headers,
+                start,
+                handle.audio_track,
+                &encoder,
+            )
+            .await
+        }
         "torrent" => {
             if raw {
                 return torrent_raw_stream(&state, handle, &headers, start).await;
@@ -265,7 +286,7 @@ pub async fn stream(
             if native && start == 0.0 && handle.audio_track.is_none() {
                 torrent_raw_stream(&state, handle, &headers, 0.0).await
             } else {
-                remux_stream(raw_url, Vec::new(), 0.0, handle.audio_track).await
+                remux_stream(raw_url, Vec::new(), 0.0, handle.audio_track, &encoder).await
             }
         }
         kind => error_response(
@@ -415,6 +436,7 @@ async fn remux_stream(
     headers: Vec<(String, String)>,
     start: f64,
     audio: Option<usize>,
+    encoder: &str,
 ) -> Response {
     let header_block = if headers.is_empty() {
         None
@@ -430,7 +452,8 @@ async fn remux_stream(
     let codecs = crate::ffmpeg::probe_source(&ffprobe, &url, &header_block, Duration::from_secs(6))
         .await
         .unwrap_or_default();
-    let args = crate::ffmpeg::ffmpeg_args_with_tracks(&url, &header_block, &codecs, start, audio);
+    let args =
+        crate::ffmpeg::ffmpeg_args_with_tracks(&url, &header_block, &codecs, start, audio, encoder);
     let ffmpeg = crate::ffmpeg::resolve_binary("ffmpeg");
     let mut child = match Command::new(ffmpeg)
         .args(&args)

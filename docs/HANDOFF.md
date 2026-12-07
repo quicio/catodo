@@ -120,9 +120,11 @@ specs.
   (con Ahora/Cancelar), pasa solo al siguiente usando el mismo addon e intenta
   conservar el idioma del subtítulo; se puede desactivar en Ajustes → Flux.
   La búsqueda consulta todos los catálogos search-capable, agrupa por addon y
-  permite filtrar Todo/Películas/Series y repetir búsquedas recientes. Los helpers de ffmpeg viven en `ffmpeg.rs` (no en `iptv.rs`); H.264 y
-  AV1 se copian sin transcodificar y el resto usa libx264. Medición: 12 s de
-  AV1 copiado consumen ~0,6 s de CPU vs ~17 s con libx264. `.torrent` upload,
+  permite filtrar Todo/Películas/Series y repetir búsquedas recientes. Los
+  helpers de ffmpeg viven en `ffmpeg.rs` (no en `iptv.rs`); H.264 y AV1 se
+  copian sin transcodificar, H.265 usa NVENC/NVDEC si `transcode_encoder=auto`
+  lo detecta y el resto cae a libx264. Medición: 12 s de AV1 copiado ~0,6 s de
+  CPU; H.265 720p con NVENC+NVDEC ~0,8 s vs ~4,2 s con libx264. `.torrent` upload,
   LRU de caché y paridad completa de eventos quedan para la próxima etapa.
 - Atajos: `Tab` menú vertical, `Alt+C` + número para salto
   arbitrario, `Shift+C` abre Ajustes como drawer sobre cualquier canal sin

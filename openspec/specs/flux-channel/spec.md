@@ -121,6 +121,11 @@ Flux SHALL reuse the existing media player chrome for play/pause, seek, volume, 
 - **WHEN** the operator seeks in a transcoded or remuxed stream
 - **THEN** the progress bar uses the container duration reported by ffprobe instead of the `<video>` duration (which is `Infinity` for piped fMP4), and seeking restarts the remux at the requested position.
 
+#### Scenario: Transcode H.265 por GPU
+
+- **WHEN** el stream es H.265 y `transcode_encoder=auto` detecta NVENC
+- **THEN** Flux decodifica con NVDEC y codifica con NVENC; si no está disponible, cae a libx264 en CPU
+
 #### Scenario: Select addon subtitle
 
 - **WHEN** the operator selects a subtitle returned by an addon
