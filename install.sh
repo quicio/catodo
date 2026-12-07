@@ -24,6 +24,14 @@
 #   ./install.sh         este archivo: release precompilado (el de la web)
 set -euo pipefail
 
+# En cron/cloud-init/systemd el entorno puede no traer HOME; el instalador lo
+# necesita para elegir ~/.local y para los helpers del menú.
+if [ -z "${HOME:-}" ]; then
+    HOME="$(getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6)"
+    [ -n "$HOME" ] || HOME=/root
+    export HOME
+fi
+
 REPO="quicio/catodo"
 RAW="https://raw.githubusercontent.com/$REPO"
 RELEASES="https://github.com/$REPO/releases"
