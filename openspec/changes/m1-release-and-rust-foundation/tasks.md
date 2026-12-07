@@ -122,4 +122,5 @@ Pendiente por entorno externo:
 - [x] 10.6 Validar el AppImage en una VM Debian 12 limpia con QEMU/TCG: health, `/api/version` y UI responden OK; evidencia en HANDOFF.
 - [x] 10.7 Validar `install.sh --user` en un rootfs Ubuntu 24.04 limpio: checksum, instalación, symlink y menú OK; el backend del `.deb` responde (dpkg postinst limitado por la falta de systemd).
 - [x] 10.8 Validar `install.sh --user` desde `raw.githubusercontent.com` en una VM Debian 12 con `HOME` no definido: checksum, instalación, backend health/version/UI OK.
-- [ ] 10.9 Registrar la evidencia restante y archivar este change cuando 10.2–10.5 estén verdes.
+- [x] 10.9 Validar detección, descarga y SHA-512 del auto-update en la VM Debian con un feed local 0.25.0 → 0.25.2.
+- [ ] 10.10 Registrar la evidencia restante y archivar este change cuando 10.3–10.5 estén verdes.

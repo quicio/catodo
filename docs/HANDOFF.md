@@ -168,7 +168,11 @@ instaló el `.deb` 0.25.0 con `apt-get` en la VM Debian con systemd:
 `catodo-frontend 0.25.0`, backend `0.25.0`, UI 200 y reinstalación idempotente
 (`REINSTALL=1`). En un rootfs Ubuntu 24.04 sin systemd el `.deb` dejó el
 backend ejecutable, pero `dpkg` no pudo configurar `dbus-user-session`/GTK.
-Quedan pendientes el paquete Arch/RPM, el auto-update real y macOS.
+Quedan pendientes el paquete Arch/RPM, el auto-update real y macOS. En la VM
+Debian 12 también se probó el updater con un feed local: AppImage `0.25.0`
+detectó `0.25.2`, descargó el AppImage y verificó su SHA-512
+(`PENDING-SHA512=29730d…`); el reinicio/reemplazo automático se validó antes
+en el host, no dentro de la VM.
 - Arcade embebido (ADR-0008): host libretro in-process con video crudo RGB565 y
   audio PCM por WebSocket, H.264 como fallback (ADR-0009). Sistemas NES, SNES,
   GB/GBC, GBA, N64, PSX y Genesis; los cores se descargan on-demand desde el
