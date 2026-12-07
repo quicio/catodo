@@ -176,6 +176,7 @@ function Player({
   const hideTimer = useRef<number | null>(null);
   const playback = state.playback;
   const { skin } = useMediaSkin();
+  const accent = skin.accent.includes("var(") ? undefined : skin.accent;
   if (!playback) return null;
   const torrent = state.torrent;
   const speed = torrent?.stats.live?.download_speed?.mbps ?? 0;
@@ -367,7 +368,7 @@ function Player({
       onMouseMove={wake}
       style={
         {
-          "--accent": skin.accent,
+          ...(accent ? { "--accent": accent } : {}),
           "--surface": skin.panel.background,
           "--radius-lg": skin.panel.radius,
         } as CSSProperties
@@ -1001,6 +1002,7 @@ function MetaView({
 
 export default function FluxChannel() {
   const { skin } = useMediaSkin();
+  const accent = skin.accent.includes("var(") ? undefined : skin.accent;
   const [state, setState] = useState<FluxState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1084,6 +1086,26 @@ export default function FluxChannel() {
       setBusy(null);
     }
   };
+
+  // Escape vuelve un paso dentro de Flux (player → ficha → inicio) en vez de
+  // saltar directo al Home. Si ya estamos en el inicio, App hace el fallback.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const backRef = useRef<() => void>(() => {});
+  backRef.current = () => {
+    const stage = stateRef.current?.stage;
+    if (stage && stage !== "home") run("back", "back");
+  };
+  useEffect(() => {
+    const onBack = (event: Event) => {
+      const stage = stateRef.current?.stage;
+      if (!stage || stage === "home") return;
+      event.preventDefault();
+      backRef.current();
+    };
+    window.addEventListener("catodo:back", onBack);
+    return () => window.removeEventListener("catodo:back", onBack);
+  }, []);
 
   const search = () => {
     if (!query.trim()) return;
@@ -1247,7 +1269,7 @@ export default function FluxChannel() {
       className="flux-root"
       style={
         {
-          "--accent": skin.accent,
+          ...(accent ? { "--accent": accent } : {}),
           "--surface": skin.panel.background,
           "--radius-lg": skin.panel.radius,
         } as CSSProperties

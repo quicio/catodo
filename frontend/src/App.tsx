@@ -629,6 +629,11 @@ export default function App() {
         // Si Ajustes está abierto, Escape lo cierra (lo maneja useHomeState)
         // sin sacarnos del canal.
         if (settingsOpenRef.current) return;
+        // El canal puede manejar "atrás" (Flux: player → ficha → inicio).
+        // Si nadie lo cancela, volvemos al Home.
+        const back = new CustomEvent("catodo:back", { cancelable: true });
+        window.dispatchEvent(back);
+        if (back.defaultPrevented) return;
         goHome();
       } else if (e.ctrlKey && (e.key === "+" || e.key === "=")) {
         // Ctrl + =  → agrandar UI (estilo browser zoom in)
