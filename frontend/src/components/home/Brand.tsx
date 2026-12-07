@@ -5,7 +5,7 @@
 export function Brand() {
   return (
     <div className="home-brand">
-      <div className="home-brand-title">Cátodo</div>
+      <h1 className="home-brand-title">Cátodo</h1>
       <div className="home-brand-sub">SELECCIONÁ UN CANAL</div>
     </div>
   );

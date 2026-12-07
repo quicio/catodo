@@ -14,13 +14,13 @@ export function SettingsButton({ homeState }: HomeSlotProps) {
     <div
       style={{
         position: "fixed",
-        right: 24,
+        right: 40,
         top: "50%",
         transform: "translateY(-50%)",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
-        gap: 10,
+        gap: 8,
         zIndex: 3,
       }}
     >
@@ -30,8 +30,8 @@ export function SettingsButton({ homeState }: HomeSlotProps) {
         onClick={toggleConfig}
         title="Configuración"
         style={{
-          width: 52,
-          height: 52,
+          width: 56,
+          height: 56,
           boxSizing: "border-box",
           borderRadius: "50%",
           display: "flex",
@@ -47,12 +47,13 @@ export function SettingsButton({ homeState }: HomeSlotProps) {
       >
         <Icon
           name="settings"
-          size={24}
+          size={26}
           strokeWidth={2}
           color="var(--text)"
           style={{ display: "block", lineHeight: 0 }}
         />
       </button>
+      <span className="home-settings-label">AJUSTES</span>
     </div>
   );
 }

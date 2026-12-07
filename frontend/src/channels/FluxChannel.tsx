@@ -234,7 +234,7 @@ function Player({
   const hideTimer = useRef<number | null>(null);
   const playback = state.playback;
   const { skin } = useMediaSkin();
-  const accent = skin.accent.includes("var(") ? undefined : skin.accent;
+  const accent = skin.accent.includes("var(") ? "var(--ch-flux)" : skin.accent;
   if (!playback) return null;
   const torrent = state.torrent;
   const speed = torrent?.stats.live?.download_speed?.mbps ?? 0;
@@ -1123,7 +1123,7 @@ function MetaView({
 
 export default function FluxChannel() {
   const { skin } = useMediaSkin();
-  const accent = skin.accent.includes("var(") ? undefined : skin.accent;
+  const accent = skin.accent.includes("var(") ? "var(--ch-flux)" : skin.accent;
   const [state, setState] = useState<FluxState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1139,6 +1139,8 @@ export default function FluxChannel() {
     }
   });
   const [magnet, setMagnet] = useState("");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [addingSource, setAddingSource] = useState(false);
   const [showCatalogs, setShowCatalogs] = useState(false);
   const [homeLoading, setHomeLoading] = useState(false);
   const [homeRevision, setHomeRevision] = useState(0);
@@ -1411,6 +1413,26 @@ export default function FluxChannel() {
     run("magnet", "play_magnet", { magnet: magnet.trim() });
   };
 
+  const addSource = async () => {
+    const value = sourceUrl.trim();
+    if (!value) {
+      setError("Pegá la URL del manifest de una fuente.");
+      return;
+    }
+    setAddingSource(true);
+    setError(null);
+    try {
+      await api.addFluxSource(value);
+      setSourceUrl("");
+      window.dispatchEvent(new CustomEvent("catodo:flux_sources_changed"));
+      await load();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setAddingSource(false);
+    }
+  };
+
   const selectSubtitle = (index: number) =>
     run(`subtitle-${index}`, "select_subtitle", { index });
 
@@ -1442,6 +1464,7 @@ export default function FluxChannel() {
   }
 
   const sources = state?.sources ?? [];
+  const noSources = sources.length === 0;
   const catalogs = state?.catalogs ?? [];
   const meta = state?.meta ?? null;
   const items = state?.items ?? [];
@@ -1495,10 +1518,19 @@ export default function FluxChannel() {
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Buscar en todas las fuentes…"
+            placeholder={
+              noSources
+                ? "Agregá una fuente para buscar…"
+                : "Buscar en todas las fuentes…"
+            }
             aria-label="Buscar en Flux"
+            disabled={noSources}
           />
-          <button type="submit" className="flux-button" disabled={busy !== null}>
+          <button
+            type="submit"
+            className="flux-button"
+            disabled={busy !== null || noSources}
+          >
             {busy === "search" ? "Buscando…" : "Buscar"}
           </button>
         </form>
@@ -1690,12 +1722,45 @@ export default function FluxChannel() {
                 <div className="flux-onboarding-brand">
                   <img src={fluxLogoLight} alt="Flux" />
                 </div>
-                <div className="flux-steps">
-                  <article className="flux-step">
-                    <span className="flux-step-num">01</span>
-                    <h3>Agregá una fuente</h3>
-                    <p>Pegá la URL del manifest de un addon compatible desde Ajustes → Cátodo Flux.</p>
-                  </article>
+                <div className="flux-onboarding-add">
+                  <span className="flux-step-num">01</span>
+                  <h3>Agregá una fuente</h3>
+                  <p>
+                    Pegá la URL del manifest de un addon compatible. Cátodo valida
+                    el manifest y no ejecuta código de terceros.
+                  </p>
+                  <form
+                    className="flux-source-add"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      addSource();
+                    }}
+                  >
+                    <input
+                      type="url"
+                      value={sourceUrl}
+                      onChange={(event) => setSourceUrl(event.target.value)}
+                      placeholder="https://addon.example/manifest.json"
+                      aria-label="URL del manifest de la fuente"
+                      disabled={addingSource}
+                      autoFocus
+                    />
+                    <button
+                      type="submit"
+                      className="flux-button"
+                      disabled={addingSource}
+                    >
+                      {addingSource ? "Validando…" : "Agregar fuente"}
+                    </button>
+                  </form>
+                  {error && (
+                    <div className="flux-error" role="alert">
+                      <Icon name="x" size={16} strokeWidth={2} color="currentColor" />
+                      {error}
+                    </div>
+                  )}
+                </div>
+                <div className="flux-steps flux-steps-compact">
                   <article className="flux-step">
                     <span className="flux-step-num">02</span>
                     <h3>Explorá catálogos</h3>

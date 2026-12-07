@@ -104,22 +104,41 @@ El Home SHALL seguir siendo usable fuera de fullscreen (ventana en Hyprland/macO
 
 #### Scenario: Ventana angosta
 
-- **WHEN** el ancho baja de 900 px (y de 640 px)
-- **THEN** la grilla pasa a 3 (y 2) columnas antes que dejar nombres ilegibles
+- **WHEN** el ancho baja de 640 px
+- **THEN** la grilla pasa a 2 columnas antes que dejar nombres ilegibles; entre 641 y 900 px conserva 3 columnas
 
 #### Scenario: Zoom de UI
 
 - **WHEN** el operador cambia el zoom con Ctrl +/- o hay `ui_scale` persistido
 - **THEN** la grilla mantiene el margen del botón de ajustes y no se solapa con él
 
+### Requirement: Navegación espacial del Home
+
+El Home SHALL ser operable solo con flechas y Enter: al montarse, el foco SHALL quedar en la primera card; las flechas SHALL mover el foco en la grilla respetando las columnas y la paginación, Enter/Espacio SHALL abrir el canal enfocado, y la card enfocada SHALL mostrar un anillo y glow con el color del canal. `Tab` SHALL seguir abriendo el menú rápido de canales. El volumen global NO SHALL reaccionar a las flechas mientras el foco está dentro de la grilla.
+
+#### Scenario: Elegir un canal con flechas
+
+- **WHEN** el operador presiona →/↓/←/↑ en el Home
+- **THEN** el foco se mueve a la card vecina, cruzando de página si hace falta, sin cambiar el volumen
+
+#### Scenario: Abrir con Enter
+
+- **WHEN** una card está enfocada y el operador presiona Enter
+- **THEN** se abre ese canal
+
+#### Scenario: Foco inicial visible
+
+- **WHEN** el Home termina de montarse
+- **THEN** la primera card queda enfocada y muestra un anillo visible a distancia de TV
+
 ### Requirement: Paginación de canales
 
-Cuando haya más canales que una página (`columnas × 3 filas`: 12 en desktop, 9 en 3 columnas, 6 en 2), la grilla SHALL paginar en lugar de crecer y SHALL mostrar controles de página anterior/siguiente con un indicador `NN / MM`. La numeración `CH NN` y el atajo `Alt+C` + número SHALL seguir siendo globales, no por página. La última página SHALL reservar los slots vacíos para que el paginador y la marca no se muevan al cambiar de página.
+Cuando haya más canales que una página (`columnas × 3 filas`: 9 en desktop, 6 en 2 columnas), la grilla SHALL paginar en lugar de crecer y SHALL mostrar controles de página anterior/siguiente con un indicador `NN / MM`. La numeración `CH NN` y el atajo `Alt+C` + número SHALL seguir siendo globales, no por página. La última página SHALL reservar los slots vacíos para que el paginador y la marca no se muevan al cambiar de página.
 
-#### Scenario: Más de 12 canales
+#### Scenario: Más de 9 canales
 
-- **WHEN** hay 13 o más canales en una ventana de 4 columnas
-- **THEN** la primera página muestra los canales 1–12 y el paginador permite ir a la página 2 con los restantes
+- **WHEN** hay 10 o más canales en una ventana de 3 columnas
+- **THEN** la primera página muestra los canales 1–9 y el paginador permite ir a la página 2 con los restantes
 
 #### Scenario: Salto directo
 

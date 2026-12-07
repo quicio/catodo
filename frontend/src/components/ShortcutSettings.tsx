@@ -263,6 +263,7 @@ export default function ShortcutSettings() {
         <select
           style={inputStyle}
           value={draftAction}
+          aria-label="Acción del atajo"
           onChange={(event) => setDraftAction(event.target.value as ShortcutAction)}
         >
           {ACTIONS.map((action) => (
@@ -275,6 +276,7 @@ export default function ShortcutSettings() {
           <select
             style={inputStyle}
             value={draftChannel}
+            aria-label="Canal del atajo"
             onChange={(event) => setDraftChannel(event.target.value)}
           >
             <option value="">Elegí un canal…</option>

@@ -135,6 +135,17 @@ specs.
   (`GET/DELETE /api/pair/devices`, local-only). Los tokens vencen a los 30 días
   por defecto (`pair_token_ttl_days`; `0` = sin vencimiento) y los vencidos se
   rechazan y depuran.
+- UI remota y escala TV: Home navega con flechas (foco inicial, anillo/glow por
+  color de canal, paginación y Enter para abrir) y `Tab` sigue abriendo el menú
+  rápido. Con Ajustes abierto, ↑↓ mueven foco, ←→ alternan nav/contenido, Tab
+  queda atrapado y Esc cierra solo el modal; los atajos globales y el volumen
+  con flechas se suspenden. Ajustes usa una escala mayor (≥14 px, targets de
+  44 px), acento del canal activo y footer de teclas. El mural de canales ahora
+  usa 3 columnas, colores para IPTV/Flux/Pantalla y el canal de pantalla
+  conserva su color. `POST /api/volume?level=%2B` se acepta igual que `+`.
+  Flux agrega la primera fuente inline desde su onboarding, con buscador
+  deshabilitado mientras no haya fuentes. Se completaron los overrides de
+  `prefers-reduced-motion`, landmarks y labels de selects.
 - Arcade embebido (ADR-0008): host libretro in-process con video crudo RGB565 y
   audio PCM por WebSocket, H.264 como fallback (ADR-0009). Sistemas NES, SNES,
   GB/GBC, GBA, N64, PSX y Genesis; los cores se descargan on-demand desde el

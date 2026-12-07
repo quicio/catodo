@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import type { ChannelInfo } from "../api/client";
+import { channelColor } from "../channelColors";
 import { ChannelIcon } from "../channelIcons";
 
 export default function ChannelMenu({
@@ -53,7 +54,7 @@ export default function ChannelMenu({
             <p className="channel-menu-empty">No hay canales disponibles.</p>
           )}
           {channels.map((channel, position) => {
-            const color = channel.color || "var(--accent)";
+            const color = channelColor(channel);
             const focused = position === index;
             const active = channel.id === current;
             return (
@@ -74,7 +75,7 @@ export default function ChannelMenu({
                   channelId={channel.id}
                   icon={channel.icon}
                   channelType={channel.type}
-                  size={18}
+                  size={24}
                   color={color}
                 />
                 <span className="channel-menu-name">{channel.name}</span>

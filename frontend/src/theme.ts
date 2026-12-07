@@ -137,7 +137,7 @@ const FALLBACK: Theme = {
     surface: "#181818",
     text: "#f5f5f5",
     textDim: "rgba(255,255,255,0.6)",
-    textFaint: "rgba(255,255,255,0.35)",
+    textFaint: "rgba(255,255,255,0.5)",
     accent: "#1db954",
     accentSoft: "#4dffb1",
     border: "rgba(255,255,255,0.15)",

@@ -54,7 +54,7 @@ export default function Home({
   );
 
   return (
-    <div className="home-root">
+    <main className="home-root" aria-label="Inicio">
       {rootComponents.map((c) => (
         <HomeSlot
           key={c.id}
@@ -70,7 +70,7 @@ export default function Home({
 
       {/* Hint inferior (parte del contenedor root para preservar el layout actual) */}
       <div className="home-hint">
-        TAB MENÚ · {jumpCombo} + N · SHIFT+C AJUSTES
+        ←↑↓→ ELEGIR · ENTER ABRIR · TAB MENÚ · {jumpCombo} SALTO · SHIFT+C AJUSTES
       </div>
 
 {overlayComponents.map((c) => (
@@ -86,7 +86,7 @@ export default function Home({
         />
       ))}
 
-    </div>
+    </main>
   );
 }
 

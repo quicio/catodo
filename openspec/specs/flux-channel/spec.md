@@ -15,6 +15,17 @@ The system SHALL register a built-in channel with id `flux`, name `Flux` and typ
 - **WHEN** no addon sources or magnets have been configured
 - **THEN** `GET /api/channels` lists Flux and opening it shows onboarding instead of an error.
 
+#### Scenario: Agregar la primera fuente sin salir del canal
+
+- **WHEN** el operador abre Flux sin fuentes
+- **THEN** el onboarding muestra un campo de URL y un botón “Agregar fuente” que valida e instala el manifest sin abrir Ajustes
+- **AND** el buscador aparece deshabilitado con la ayuda “Agregá una fuente para buscar…”
+
+#### Scenario: Onboarding con identidad de Flux
+
+- **WHEN** el onboarding se muestra sin fuentes
+- **THEN** los pasos usan el violeta de Flux y el paso 01 es la acción principal; los pasos 02/03 quedan como caption secundario
+
 #### Scenario: Open without sources
 
 - **WHEN** the operator opens Flux with zero sources
