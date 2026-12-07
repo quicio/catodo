@@ -18,7 +18,7 @@ milestones y el criterio de salida de cada uno.
 | M1 | Release/instalación + walking skeleton Rust | hecho | release `v0.1.1` publicado con checksums; cask estático en el tap e instalación verificada en macOS arm64 |
 | M2 | Paridad dominio/plataforma Rust | hecho | config/store/events + `/api/config`, `/api/state`, `/api/ws` con tests de contrato |
 | M3 | Channels y plugins en Rust | hecho | `/api/channels`, plugins web, Spotify (AppleScript en macOS, `playerctl` en Linux), media/anime y arcade |
-| M4 | Paridad de API y sidecar Rust | hecho (macOS) | el `.app` y el AppImage usan el binario Rust; falta validar el AppImage en Linux limpio |
+| M4 | Paridad de API y sidecar Rust | hecho (macOS + AppImage en VM Debian) | el `.app` y el AppImage usan el binario Rust; falta paquete del sistema y VM con systemd |
 | M5 | Cutover y limpieza | hecho | release/dev/prod usan Rust; backend, tests, gate y packaging Python retirados (ADR-0011) |
 
 ## Deuda de producto (lo que falta para uso diario)
@@ -36,7 +36,7 @@ milestones y el criterio de salida de cada uno.
 | change | estado | qué falta |
 |---|---|---|
 | `arcade-libretro-host` | 30/32 | medición fps/CPU y sincronía A/V fina |
-| `m1-release-and-rust-foundation` | 58/71 | smoke test de assets, instalación limpia, auto-update real y cierre (`9.7`, `10.x`) |
+| `m1-release-and-rust-foundation` | 60/73 | smoke test de assets, instalación limpia, auto-update real y cierre (`9.7`, `10.x`) |
 | `public-domain-tunnel` | 61/64 | pruebas manuales con Cloudflare real, PWA installable y VM limpia |
 | `packaged-widevine` | 11/14 | reproducir un canal DRM real con cuenta y validar el AppImage en Linux |
 | `flux-torrent-cache-events` | 11/18 | upload `.torrent`, LRU de caché y paridad de eventos |

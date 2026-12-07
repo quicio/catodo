@@ -158,6 +158,16 @@ Quedan abiertos `arcade-libretro-host`, `m1-release-and-rust-foundation`,
   canales, 191 grupos) y con Widevine `com.widevine.alpha` disponible en el
   AppImage 0.24.1. Siguen bloqueadas las validaciones que dependen de macOS
   firmado, cuenta DRM, VM Linux limpia y playlist real de un proveedor.
+
+Validación limpia 2026-12-07: se levantó una VM Debian 12
+(`6.1.0-57-cloud-amd64`) con QEMU/TCG en un user namespace (sin sudo en el
+host), se descargó el AppImage 0.24.1, se extrajo y se ejecutó el sidecar:
+`/api/health`, `/api/version` y `/` respondieron OK. En un rootfs Ubuntu 24.04
+limpio, `install.sh --user --version v0.24.1` verificó el SHA-256 e instaló la
+AppImage/symlink/entrada de menú; el `.deb` dejó el backend ejecutable y
+`0.24.1`, aunque `dpkg` no pudo configurar `dbus-user-session`/GTK dentro del
+contenedor sin systemd. El paquete del sistema y la segunda ejecución
+idempotente siguen pendientes de una VM con systemd real.
 - Arcade embebido (ADR-0008): host libretro in-process con video crudo RGB565 y
   audio PCM por WebSocket, H.264 como fallback (ADR-0009). Sistemas NES, SNES,
   GB/GBC, GBA, N64, PSX y Genesis; los cores se descargan on-demand desde el

@@ -119,4 +119,6 @@ Pendiente por entorno externo:
 - [ ] 10.3 Probar `v0.24.1` → siguiente release con auto-update real en un AppImage instalado; verificar descarga, SHA-512 y reinicio.
 - [ ] 10.4 Instalar el zip macOS en una Mac limpia sin Homebrew; verificar Gatekeeper, backend embebido y canales no DRM.
 - [x] 10.5 Eliminar drafts obsoletos (por ejemplo `v0.23.0`) y verificar que solo quede publicado el release vigente.
-- [ ] 10.6 Registrar la evidencia en `docs/HANDOFF.md` y archivar este change cuando 10.1–10.5 estén verdes.
+- [x] 10.6 Validar el AppImage en una VM Debian 12 limpia con QEMU/TCG: health, `/api/version` y UI responden OK; evidencia en HANDOFF.
+- [x] 10.7 Validar `install.sh --user` en un rootfs Ubuntu 24.04 limpio: checksum, instalación, symlink y menú OK; el backend del `.deb` responde (dpkg postinst limitado por la falta de systemd).
+- [ ] 10.8 Registrar la evidencia restante y archivar este change cuando 10.2–10.5 estén verdes.
