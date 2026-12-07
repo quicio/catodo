@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.1](https://github.com/quicio/catodo/compare/v0.24.0...v0.24.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **ui:** simplificar copy técnico y enfocar inputs de Ajustes ([4207dae](https://github.com/quicio/catodo/commit/4207dae80595fe64c2138be0b63bc605be44db7f))
+
 ## [0.24.0](https://github.com/quicio/catodo/compare/v0.23.1...v0.24.0) (2026-12-07)
 
 
