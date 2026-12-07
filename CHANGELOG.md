@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1](https://github.com/quicio/catodo/compare/v0.25.0...v0.25.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **install:** resolver HOME en entornos no interactivos ([f18e7b4](https://github.com/quicio/catodo/commit/f18e7b4e1369409e677a5924645532e328b91abe))
+
 ## [0.25.0](https://github.com/quicio/catodo/compare/v0.24.1...v0.25.0) (2026-12-07)
 
 
