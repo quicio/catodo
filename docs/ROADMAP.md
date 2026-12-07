@@ -26,7 +26,7 @@ milestones y el criterio de salida de cada uno.
 | Prioridad | Tema | Detalle |
 |---|---|---|
 | 1 | Validación Linux | `install.sh`, idempotencia con systemd y AppImage (con Widevine) en una máquina limpia |
-| 2 | Canal IPTV | Implementado en Rust (parser, zapping, proxy ffmpeg, health checks); falta validarlo con una playlist real |
+| 2 | Canal IPTV | Implementado en Rust y validado con `iptv-org` (11.608 canales, 191 grupos, 2026-12-07); falta health/zapping masivo y un proveedor real |
 | 3 | Releases sin pasos manuales | Resuelto con `secrets.RELEASE_PAT` + release draft atómico (ADR-0013): el tag dispara `release.yml`, que sube los assets y publica al final |
 | 4 | Notarización Apple / auto-update | Requiere Developer ID; hoy se compensa con el `xattr` del cask |
 | 5 | VMP de producción (EVS) | La firma de ECS es de desarrollo; sólo hace falta si un proveedor la rechaza |

@@ -21,7 +21,7 @@
 ## 4. Evidencia y cierre
 
 - [x] 4.1 Registrar en `docs/HANDOFF.md` fecha, fuente, cantidad de canales/grupos, caídos y resultados.
-- [ ] 4.2 Actualizar `docs/ROADMAP.md` y la spec IPTV con el resultado.
+- [x] 4.2 Actualizar `docs/ROADMAP.md` y la spec IPTV con el resultado.
 - [ ] 4.3 Ejecutar `./scripts/check.sh` y `openspec validate iptv-live-validation --strict`; verificar ambos.
 
 ## Workflow follow-up
