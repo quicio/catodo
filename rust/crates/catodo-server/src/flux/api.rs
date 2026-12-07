@@ -1,16 +1,19 @@
 //! HTTP handlers for Flux addon source administration.
 
+use std::pin::Pin;
 use std::process::Stdio;
+use std::task::{Context, Poll};
 use std::time::Duration;
 
-use axum::body::Body;
+use axum::body::{Body, Bytes};
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
+use futures_util::Stream;
 use serde_json::{json, Value};
 use tokio::io::AsyncReadExt;
-use tokio::process::Command;
+use tokio::process::{Child, Command};
 use tokio_util::io::ReaderStream;
 
 use crate::pair::RequestOrigin;
@@ -380,6 +383,33 @@ async fn direct_stream(
         })
 }
 
+struct RemuxBody {
+    child: Option<Child>,
+    reader: ReaderStream<tokio::process::ChildStdout>,
+}
+
+impl Stream for RemuxBody {
+    type Item = Result<Bytes, std::io::Error>;
+
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = self.get_mut();
+        Pin::new(&mut this.reader).poll_next(cx)
+    }
+}
+
+impl Drop for RemuxBody {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.start_kill();
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                handle.spawn(async move {
+                    let _ = child.wait().await;
+                });
+            }
+        }
+    }
+}
+
 async fn remux_stream(
     url: String,
     headers: Vec<(String, String)>,
@@ -420,9 +450,6 @@ async fn remux_stream(
     };
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
-    tokio::spawn(async move {
-        let _ = child.wait().await;
-    });
     if let Some(stderr) = stderr {
         tokio::spawn(async move {
             use tokio::io::{AsyncBufReadExt, BufReader};
@@ -435,11 +462,15 @@ async fn remux_stream(
     let Some(stdout) = stdout else {
         return error_response(StatusCode::BAD_GATEWAY, "ffmpeg no devolvió video");
     };
+    let body = RemuxBody {
+        child: Some(child),
+        reader: ReaderStream::new(stdout),
+    };
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "video/mp4")
         .header(header::CACHE_CONTROL, "no-store")
-        .body(Body::from_stream(ReaderStream::new(stdout)))
+        .body(Body::from_stream(body))
         .unwrap_or_else(|error| {
             error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,

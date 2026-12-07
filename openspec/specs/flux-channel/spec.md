@@ -282,3 +282,8 @@ Switching away from Flux or closing the channel SHALL stop the active direct str
 
 - **WHEN** the operator returns to Flux after switching away
 - **THEN** the channel opens in discovery state with the previous selection available and no stale playback process.
+
+#### Scenario: Cambiar de episodio o cortar un remux
+
+- **WHEN** el cliente aborta el stream (cambio de episodio, seek, salir del player)
+- **THEN** el proceso ffmpeg del remux se termina y no queda consumiendo CPU en segundo plano
