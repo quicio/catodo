@@ -36,7 +36,7 @@ milestones y el criterio de salida de cada uno.
 | change | estado | qué falta |
 |---|---|---|
 | `arcade-libretro-host` | 30/32 | medición fps/CPU y sincronía A/V fina |
-| `m1-release-and-rust-foundation` | 61/74 | smoke test de assets, instalación limpia, auto-update real y cierre (`9.7`, `10.x`) |
+| `m1-release-and-rust-foundation` | 62/74 | smoke test de assets, instalación limpia, auto-update real y cierre (`9.7`, `10.x`) |
 | `public-domain-tunnel` | 61/64 | pruebas manuales con Cloudflare real, PWA installable y VM limpia |
 | `packaged-widevine` | 11/14 | reproducir un canal DRM real con cuenta y validar el AppImage en Linux |
 | `flux-torrent-cache-events` | 11/18 | upload `.torrent`, LRU de caché y paridad de eventos |

@@ -163,11 +163,12 @@ Validación limpia 2026-12-07: se levantó una VM Debian 12
 (`6.1.0-57-cloud-amd64`) con QEMU/TCG en un user namespace (sin sudo en el
 host). Dentro de la VM, `install.sh --user` desde `raw.githubusercontent.com`
 con `HOME` sin definir verificó el SHA-256, instaló la AppImage/symlink y el
-backend respondió `/api/health`, `/api/version` y `/` (200). También se validó
-el AppImage 0.24.1 directo y, en un rootfs Ubuntu 24.04 limpio, el `.deb` dejó
-el backend ejecutable y `0.24.1`; `dpkg` no pudo configurar
-`dbus-user-session`/GTK dentro del contenedor sin systemd. El paquete del
-sistema con systemd y la segunda ejecución idempotente siguen pendientes.
+backend respondió `/api/health`, `/api/version` y `/` (200). También se
+instaló el `.deb` 0.25.0 con `apt-get` en la VM Debian con systemd:
+`catodo-frontend 0.25.0`, backend `0.25.0`, UI 200 y reinstalación idempotente
+(`REINSTALL=1`). En un rootfs Ubuntu 24.04 sin systemd el `.deb` dejó el
+backend ejecutable, pero `dpkg` no pudo configurar `dbus-user-session`/GTK.
+Quedan pendientes el paquete Arch/RPM, el auto-update real y macOS.
 - Arcade embebido (ADR-0008): host libretro in-process con video crudo RGB565 y
   audio PCM por WebSocket, H.264 como fallback (ADR-0009). Sistemas NES, SNES,
   GB/GBC, GBA, N64, PSX y Genesis; los cores se descargan on-demand desde el

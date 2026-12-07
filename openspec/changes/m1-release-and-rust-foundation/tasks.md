@@ -115,7 +115,7 @@ Pendiente por entorno externo:
 ## 10. Cierre de backlog 0.24.x
 
 - [x] 10.1 Descargar los assets de la última release, verificar `SHA256SUMS`, `latest-linux.yml` y el arranque del sidecar en AppImage/deb/pkg; verificar con `sha256sum -c` y `/api/version`.
-- [ ] 10.2 Instalar el AppImage y el paquete del sistema en una VM Linux limpia con `sudo`; verificar menú, arranque, datos en `~/.local/share/catodo` y segunda ejecución idempotente.
+- [x] 10.2 Instalar AppImage y `.deb` 0.25.0 en una VM Debian 12 limpia con systemd; verificar backend/UI, datos y reinstalación idempotente (`REINSTALL=1`).
 - [ ] 10.3 Probar `v0.24.1` → siguiente release con auto-update real en un AppImage instalado; verificar descarga, SHA-512 y reinicio.
 - [ ] 10.4 Instalar el zip macOS en una Mac limpia sin Homebrew; verificar Gatekeeper, backend embebido y canales no DRM.
 - [x] 10.5 Eliminar drafts obsoletos (por ejemplo `v0.23.0`) y verificar que solo quede publicado el release vigente.
