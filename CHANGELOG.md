@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.1](https://github.com/quicio/catodo/compare/v0.22.0...v0.22.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **flux:** matar el ffmpeg del remux al cortar el stream ([f056322](https://github.com/quicio/catodo/commit/f0563220c2f21abb8e318250dcf58f19a5c9f139))
+
 ## [0.22.0](https://github.com/quicio/catodo/compare/v0.21.0...v0.22.0) (2026-12-07)
 
 

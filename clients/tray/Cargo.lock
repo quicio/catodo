@@ -324,7 +324,7 @@ dependencies = [
 
 [[package]]
 name = "catodo-tray"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "anyhow",
  "env_logger",
