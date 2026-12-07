@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.24.0](https://github.com/quicio/catodo/compare/v0.23.1...v0.24.0) (2026-12-07)
+
+
+### Features
+
+* **ui:** escalar Home y Ajustes para TV y guiar el alta de fuentes en Flux ([672f113](https://github.com/quicio/catodo/commit/672f113ea3346fc3a73c29d4fb0491f8afd0f737))
+
+
+### Bug Fixes
+
+* **remote:** hacer Ajustes operable con teclado y remoto ([e2c6954](https://github.com/quicio/catodo/commit/e2c69541d026481d1aa5be3125ec7cf194012559))
+
 ## [0.23.1](https://github.com/quicio/catodo/compare/v0.23.0...v0.23.1) (2026-12-07)
 
 
