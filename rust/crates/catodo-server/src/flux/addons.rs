@@ -3,6 +3,8 @@
 //! Addons are HTTP/JSON endpoints compatible with the Stremio addon protocol.
 //! Flux never executes addon code; it only fetches and normalizes responses.
 
+use std::collections::HashSet;
+
 use anyhow::{bail, Context, Result};
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
@@ -195,21 +197,29 @@ pub async fn search_sources(
 ) -> (Vec<CatalogItem>, Vec<String>) {
     let mut items = Vec::new();
     let mut errors = Vec::new();
+    let mut seen = HashSet::new();
     for source in sources {
         if !source.enabled {
             continue;
         }
         let catalogs = catalogs_for(source);
-        let searchable = catalogs
-            .iter()
-            .find(|catalog| catalog.extras.iter().any(|extra| extra == "search"));
-        let Some(catalog) = searchable else {
-            continue;
-        };
+        let searchable: Vec<_> = catalogs
+            .into_iter()
+            .filter(|catalog| catalog.extras.iter().any(|extra| extra == "search"))
+            .collect();
         let extras = vec![("search".to_string(), query.to_string())];
-        match fetch_catalog(service, source, catalog, &extras).await {
-            Ok(mut found) => items.append(&mut found),
-            Err(error) => errors.push(format!("{}: {error}", source.manifest.name)),
+        for catalog in searchable {
+            match fetch_catalog(service, source, &catalog, &extras).await {
+                Ok(found) => {
+                    for item in found {
+                        let key = format!("{}:{}:{}", item.addon_id, item.kind, item.id);
+                        if seen.insert(key) {
+                            items.push(item);
+                        }
+                    }
+                }
+                Err(error) => errors.push(format!("{}: {error}", source.manifest.name)),
+            }
         }
     }
     (items, errors)
@@ -807,6 +817,14 @@ mod tests {
                 get(|| async { Json(json!({"metas": [{"id": "tt2", "type": "movie", "name": "Dos"}]})) }),
             )
             .route(
+                "/catalog/movie/movies/search=foo.json",
+                get(|| async { Json(json!({"metas": [{"id": "m1", "type": "movie", "name": "Peli"}]})) }),
+            )
+            .route(
+                "/catalog/series/series/search=foo.json",
+                get(|| async { Json(json!({"metas": [{"id": "s1", "type": "series", "name": "Serie"}]})) }),
+            )
+            .route(
                 "/meta/movie/tt1.json",
                 get(|| async { Json(json!({"meta": {"id": "tt1", "type": "movie", "name": "Uno", "videos": [{"id": "tt1:1", "season": 1, "episode": 1}]}})) }),
             )
@@ -865,6 +883,25 @@ mod tests {
         let (found, errors) = search_sources(&service, std::slice::from_ref(&source), "foo").await;
         assert_eq!(found.len(), 1);
         assert!(errors.is_empty());
+    }
+
+    #[tokio::test]
+    async fn searches_every_searchable_catalog_of_a_source() {
+        let service = FluxService::new(std::env::temp_dir().join(format!(
+            "catodo-flux-search-{}",
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        )));
+        let base = addon_server().await;
+        let mut multi = source(&base);
+        multi.manifest.catalogs = vec![
+            json!({"type": "movie", "id": "movies", "name": "Movies", "extra": [{"name": "search"}]}),
+            json!({"type": "series", "id": "series", "name": "Series", "extra": [{"name": "search"}]}),
+        ];
+        let (found, errors) = search_sources(&service, &[multi], "foo").await;
+        assert!(errors.is_empty());
+        assert_eq!(found.len(), 2);
+        assert!(found.iter().any(|item| item.kind == "movie"));
+        assert!(found.iter().any(|item| item.kind == "series"));
     }
 
     #[tokio::test]

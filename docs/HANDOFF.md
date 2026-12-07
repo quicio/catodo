@@ -95,7 +95,8 @@ Quedan abiertos `arcade-libretro-host`, `m1-release-and-rust-foundation`,
   release cuando CI pasa, y CI que salta frontend/Rust en PRs de release para
   no gastar runners macOS.
 - Flux: canal nativo `flux` (tipo `flux`) registrado en
-  `build_default_channels`, con vista propia, onboarding, catálogos, búsqueda,
+  `build_default_channels`, con vista propia, onboarding, catálogos, búsqueda
+  en todos los catálogos search-capable de cada addon (con dedupe),
   fichas, episodios, subtítulos y reproducción directa HTTP, HLS o P2P. Las
   Fuentes viven en `flux_sources.json`, se instalan/validan por manifest y se
   administran con `/api/flux/sources` (local-only, eventos

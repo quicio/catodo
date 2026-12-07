@@ -232,7 +232,10 @@ impl FluxChannel {
         let mut session = self.session.lock().await;
         session.items = items;
         session.loading = None;
-        session.error = (!errors.is_empty()).then(|| errors.join(" · "));
+        // Si al menos un catálogo respondió, mostramos resultados aunque otro
+        // addon haya fallado; el error sólo aparece cuando no hay nada.
+        session.error =
+            (session.items.is_empty() && !errors.is_empty()).then(|| errors.join(" · "));
         Ok(())
     }
 

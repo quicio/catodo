@@ -37,7 +37,12 @@ Flux SHALL expose enabled-addon catalogs, a search entry point, metadata details
 #### Scenario: Search across sources
 
 - **WHEN** the operator searches for a term
-- **THEN** Flux queries every enabled search-capable addon and groups the results by addon.
+- **THEN** Flux queries every searchable catalog (películas, series, anime) of every enabled addon, deduplica los resultados y los agrupa por addon.
+
+#### Scenario: Serie encontrada en el catálogo de series
+
+- **WHEN** el término coincide con una serie que no está en el catálogo de películas
+- **THEN** la búsqueda igualmente la encuentra consultando todos los catálogos search-capable del addon
 
 #### Scenario: Open a meta with episodes
 
