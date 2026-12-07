@@ -180,6 +180,8 @@ let trayPollTimer = null;
 
 function trayTemplate() {
   const hasChannel = Boolean(trayChannel);
+  const canToggle =
+    hasChannel && ["media", "flux", "iptv"].includes(trayChannel.type);
   return [
     { label: "Abrir Cátodo", click: () => showWindow() },
     { label: "Enviar a segundo plano", click: () => hideToBackground() },
@@ -190,9 +192,9 @@ function trayTemplate() {
     },
     {
       label: trayPlaying ? "Pausar" : "Reproducir",
-      enabled: hasChannel,
+      enabled: canToggle,
       click: () => {
-        if (!hasChannel) return;
+        if (!canToggle) return;
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send("catodo:tray-toggle");
         }
@@ -272,9 +274,27 @@ async function refreshTray() {
       ? state.available_channels?.find((channel) => channel.id === id) ?? {
           id,
           name: id,
+          type: "unknown",
         }
       : null;
-    trayPlaying = Boolean(state.playing);
+    let playing = Boolean(state.playing);
+    if (id) {
+      try {
+        const channelState = await backendJson(
+          `/api/channels/${encodeURIComponent(id)}/state`,
+        );
+        if (typeof channelState.playing === "boolean") {
+          playing = channelState.playing;
+        } else if (channelState.playback || channelState.stage === "playing") {
+          playing = true;
+        } else if (channelState.current) {
+          playing = true;
+        }
+      } catch {
+        // Algunos canales no exponen estado propio; usamos el global.
+      }
+    }
+    trayPlaying = playing;
     trayModes = Array.isArray(modes.presets) ? modes.presets : [];
     updateTrayMenu();
   } catch {
