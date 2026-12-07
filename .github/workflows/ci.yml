@@ -94,4 +94,6 @@ jobs:
         run: cargo audit
       - name: npm audit (production)
         working-directory: frontend
-        run: npm audit --omit=dev --audit-level=high
+        # Los optionalDependencies de electron-builder son sólo para el
+        # empaquetado en Windows y no se instalan en Linux.
+        run: npm audit --omit=dev --omit=optional --audit-level=high
