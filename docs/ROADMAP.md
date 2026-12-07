@@ -39,13 +39,12 @@ milestones y el criterio de salida de cada uno.
 | `m1-release-and-rust-foundation` | 64/76 | smoke test de assets, instalación limpia, auto-update real y cierre (`9.7`, `10.x`) |
 | `public-domain-tunnel` | 61/64 | pruebas manuales con Cloudflare real, PWA installable y VM limpia |
 | `packaged-widevine` | 11/14 | reproducir un canal DRM real con cuenta y validar el AppImage en Linux |
-| `flux-torrent-cache-events` | 11/18 | upload `.torrent`, LRU de caché y paridad de eventos |
-| `tv-kiosk-polish` | 10/16 | escala TV, overscan, `ui_scale` en webviews y jerarquía de Flux |
 | `macos-signing-and-autoupdate` | 0/13 | firma/notarización, `latest-mac.yml` y auto-update macOS |
 | `iptv-live-validation` | 3/12 | validación con playlist real y evidencia |
 
 Changes archivados el 2026-12-07: `add-system-tray-client` (reemplazado por el
-tray de Electron, ADR-0016; no sincronizó specs).
+tray de Electron, ADR-0016; no sincronizó specs), `tv-kiosk-polish` y
+`flux-torrent-cache-events` (specs sincronizadas).
 
 Changes archivados el 2026-12-03 (specs sincronizadas):
 `channel-catalog-and-config`, `emission-channels`, `channel-menu`,

@@ -27,7 +27,7 @@ En esta máquina (macOS arm64) se desarrolla el target Linux (`systemd/`,
 | workspace Rust | 3 crates, 43 archivos `.rs`, 19.724 líneas | `find rust/crates -name '*.rs' \| xargs cat \| wc -l` |
 | frontend | 58 archivos `.ts/.tsx`, 17.721 líneas | `find frontend/src …` |
 | specs | 39 capacidades en `openspec/specs/` | `ls openspec/specs` |
-| changes activos | 8 en `openspec/changes/` | `ls openspec/changes \| grep -v archive` |
+| changes activos | 6 en `openspec/changes/` | `ls openspec/changes \| grep -v archive` |
 | versión | `0.24.1` | `cat VERSION` |
 | rama | `main`, al día con `origin/main` | `git log --oneline` |
 
@@ -35,8 +35,9 @@ Los changes `channel-catalog-and-config`, `emission-channels`, `channel-menu`,
 `webview-background-audio`, `custom-shortcuts`, `iptv-channel` y `flux-channel`
 se archivaron el 2026-12-03 y sus specs se sincronizaron a `openspec/specs/`.
 Quedan abiertos `arcade-libretro-host`, `m1-release-and-rust-foundation`,
-`packaged-widevine`, `public-domain-tunnel`, `flux-torrent-cache-events`,
-`tv-kiosk-polish`, `macos-signing-and-autoupdate` e `iptv-live-validation`.
+`packaged-widevine`, `public-domain-tunnel`, `macos-signing-and-autoupdate` e
+`iptv-live-validation`. `tv-kiosk-polish` y `flux-torrent-cache-events` se
+archivaron el 2026-12-07 con sus specs sincronizadas.
 `add-system-tray-client` se archivó como reemplazado por el tray de Electron
 (ADR-0016); no sincronizó specs.
 

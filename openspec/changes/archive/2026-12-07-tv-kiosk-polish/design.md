@@ -33,6 +33,10 @@ Move the Home/Settings/menu sizes to a small set of `--tv-*` tokens. **Why:** th
 
 Apply the chosen scale to webviews through a preload/executeJavaScript shim (`document.documentElement.style.zoom` or CSS var), and expose a visible fallback when a site refuses. **Why:** `ui_scale` currently stops at the renderer boundary. **Alternative:** only scale chrome, rejected because content and chrome diverge.
 
+### Decision: 4K uses an explicit media query
+
+La escala `vh` llegaba a su techo en 1080p y dejaba la UI chica en 4K. Se agregó un bloque `@media (min-width: 2400px)` para Home, menú y Ajustes en vez de cambiar el tamaño de ventana o el zoom global. **Why:** evita romper 1080p y no depende del compositor. **Alternative:** subir todos los `clamp` máximos, rechazado porque agrandaba también 1080p.
+
 ### Decision: Measure before changing window sizing
 
 Log `screen.getPrimaryDisplay().workAreaSize`, `screen.getPrimaryDisplay().scaleFactor` and the resulting CSS viewport on launch. **Why:** the session saw a smaller CSS viewport; fixing the symptom without the cause could break real fullscreen. **Alternative:** hardcode a size, rejected.

@@ -328,3 +328,41 @@ Switching away from Flux or closing the channel SHALL stop the active direct str
 
 - **WHEN** el cliente aborta el stream (cambio de episodio, seek, salir del player)
 - **THEN** el proceso ffmpeg del remux se termina y no queda consumiendo CPU en segundo plano
+
+### Requirement: Brand hierarchy in Flux
+
+Flux SHALL present one primary brand statement per surface. The onboarding SHALL use the channel mark once, keep the action as the visual focus, and SHALL NOT repeat the “CANAL / Flux” label, logo and wordmark as three competing headlines.
+
+#### Scenario: Onboarding without sources
+
+- **WHEN** Flux opens with zero sources
+- **THEN** the screen shows one brand mark, one primary action and at most two secondary captions.
+
+#### Scenario: Flux header
+
+- **WHEN** the operator navigates Flux catalogs, metadata or playback
+- **THEN** the header keeps the small channel identity without competing with the content title.
+
+### Requirement: Torrent file and cache controls
+
+Flux SHALL offer a `.torrent` upload action next to the manual magnet, SHALL show cache usage against the configured limit, SHALL allow clearing inactive cache, and SHALL show upload, metadata, playback and eviction errors inline. The controls SHALL remain usable when the channel has no addon sources.
+
+#### Scenario: Upload from the empty state
+
+- **WHEN** Flux has no sources and the operator uploads a `.torrent` file
+- **THEN** the channel starts the torrent playback flow without requiring a source.
+
+#### Scenario: Cache usage feedback
+
+- **WHEN** the cache has data
+- **THEN** Flux shows used/maximum size and the number of active torrents without a polling loop.
+
+#### Scenario: Clear inactive cache
+
+- **WHEN** the operator clears inactive cache while a torrent is playing
+- **THEN** playback continues and the usage display updates with the eviction result.
+
+#### Scenario: Upload error
+
+- **WHEN** the file is invalid or metadata times out
+- **THEN** Flux shows a retry/cancel message and keeps the rest of the channel operable.
