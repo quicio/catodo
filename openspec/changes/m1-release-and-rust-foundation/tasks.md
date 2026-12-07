@@ -121,4 +121,5 @@ Pendiente por entorno externo:
 - [x] 10.5 Eliminar drafts obsoletos (por ejemplo `v0.23.0`) y verificar que solo quede publicado el release vigente.
 - [x] 10.6 Validar el AppImage en una VM Debian 12 limpia con QEMU/TCG: health, `/api/version` y UI responden OK; evidencia en HANDOFF.
 - [x] 10.7 Validar `install.sh --user` en un rootfs Ubuntu 24.04 limpio: checksum, instalación, symlink y menú OK; el backend del `.deb` responde (dpkg postinst limitado por la falta de systemd).
-- [ ] 10.8 Registrar la evidencia restante y archivar este change cuando 10.2–10.5 estén verdes.
+- [x] 10.8 Validar `install.sh --user` desde `raw.githubusercontent.com` en una VM Debian 12 con `HOME` no definido: checksum, instalación, backend health/version/UI OK.
+- [ ] 10.9 Registrar la evidencia restante y archivar este change cuando 10.2–10.5 estén verdes.
