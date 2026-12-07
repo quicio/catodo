@@ -18,7 +18,7 @@
     "preview": "vite preview",
     "electron:dev": "bash ../run-dev.sh",
     "electron:build": "vite build && electron-builder",
-    "electron:build:linux": "vite build && electron-builder --linux AppImage deb",
+    "electron:build:linux": "vite build && electron-builder --linux AppImage deb --publish never",
     "electron:build:mac": "vite build && electron-builder --mac zip",
     "postinstall": "node node_modules/electron/install.js"
   },
