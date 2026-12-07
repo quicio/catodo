@@ -748,6 +748,49 @@ pub async fn embedded_subtitle(
         })
 }
 
+pub async fn play_torrent(
+    State(state): State<ServerState>,
+    Extension(origin): Extension<RequestOrigin>,
+    body: Bytes,
+) -> FluxResult {
+    ensure_local(origin)?;
+    if body.is_empty() {
+        return Err(bad_request("el archivo .torrent está vacío"));
+    }
+    if body.len() > 10 * 1024 * 1024 {
+        return Err(bad_request("el archivo .torrent supera 10 MB"));
+    }
+    let dir = state.flux.data_dir().join("flux-cache").join("uploads");
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(|error| bad_request(format!("no se pudo crear el directorio: {error}")))?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_nanos())
+        .unwrap_or_default();
+    let path = dir.join(format!("upload-{stamp}.torrent"));
+    tokio::fs::write(&path, &body)
+        .await
+        .map_err(|error| bad_request(format!("no se pudo guardar el .torrent: {error}")))?;
+    let result = state
+        .manager
+        .command(
+            "flux",
+            "play_torrent",
+            json!({
+                "path": path.to_string_lossy(),
+                "title": "Torrent manual",
+            })
+            .as_object()
+            .cloned()
+            .unwrap_or_default(),
+        )
+        .await;
+    let _ = tokio::fs::remove_file(&path).await;
+    result.map_err(|error| flux_error(anyhow::anyhow!(error)))?;
+    Ok(Json(json!({ "ok": true })))
+}
+
 #[cfg(test)]
 mod tests {
     use super::parse_range;

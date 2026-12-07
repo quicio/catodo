@@ -117,6 +117,10 @@ pub fn router(state: ServerState) -> Router {
             post(crate::flux::api::test_source),
         )
         .route(
+            "/api/flux/torrent",
+            post(crate::flux::api::play_torrent).layer(DefaultBodyLimit::max(10 * 1024 * 1024)),
+        )
+        .route(
             "/api/arcade/frame",
             get(arcade::frame_image::get)
                 .post(arcade::frame_image::upload)

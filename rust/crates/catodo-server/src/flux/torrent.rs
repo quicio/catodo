@@ -41,8 +41,16 @@ pub trait TorrentBackend: Send + Sync {
         file_idx: Option<i64>,
         title: &str,
     ) -> Result<TorrentInfo>;
+    async fn activate_bytes(
+        &self,
+        bytes: Vec<u8>,
+        file_idx: Option<i64>,
+        title: &str,
+    ) -> Result<TorrentInfo>;
     async fn open_stream(&self, start: u64) -> Result<Box<dyn TorrentRead>>;
     async fn snapshot(&self) -> Option<Value>;
+    async fn cache_stats(&self) -> Value;
+    async fn clear_cache(&self) -> u64;
     async fn stop(&self);
     async fn shutdown(&self);
     fn set_peer_limit(&self, limit: usize);
@@ -71,6 +79,7 @@ pub struct TorrentEngine {
     session: Mutex<Option<Arc<Session>>>,
     active: Mutex<Option<ActiveTorrent>>,
     peer_limit: AtomicUsize,
+    last_evicted: Mutex<Option<String>>,
 }
 
 impl TorrentEngine {
@@ -81,6 +90,7 @@ impl TorrentEngine {
             session: Mutex::new(None),
             active: Mutex::new(None),
             peer_limit: AtomicUsize::new(60),
+            last_evicted: Mutex::new(None),
         }
     }
 
@@ -109,6 +119,12 @@ impl TorrentEngine {
         if limit == 0 {
             return;
         }
+        let active_name = self
+            .active
+            .lock()
+            .await
+            .as_ref()
+            .map(|active| active.info.file_name.clone());
         let mut files = Vec::new();
         collect_files(&dir, &mut files);
         let mut total: u64 = files.iter().map(|file| file.len).sum();
@@ -126,8 +142,21 @@ impl TorrentEngine {
             if total <= limit {
                 break;
             }
+            if active_name
+                .as_deref()
+                .is_some_and(|name| file.path.to_string_lossy().ends_with(name))
+            {
+                continue;
+            }
             if tokio::fs::remove_file(&file.path).await.is_ok() {
                 total = total.saturating_sub(file.len);
+                *self.last_evicted.lock().await = Some(
+                    file.path
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .to_string(),
+                );
             }
         }
         let _ = tokio::fs::create_dir_all(&dir).await;
@@ -260,6 +289,152 @@ impl TorrentEngine {
             info: info.clone(),
         });
         Ok(info)
+    }
+
+    pub async fn activate_bytes(
+        &self,
+        bytes: Vec<u8>,
+        file_idx: Option<i64>,
+        title: &str,
+    ) -> Result<TorrentInfo> {
+        self.activate_bytes_with_peers(bytes, file_idx, title, Vec::new())
+            .await
+    }
+
+    async fn activate_bytes_with_peers(
+        &self,
+        bytes: Vec<u8>,
+        file_idx: Option<i64>,
+        title: &str,
+        initial_peers: Vec<SocketAddr>,
+    ) -> Result<TorrentInfo> {
+        if bytes.is_empty() {
+            bail!("el archivo .torrent está vacío");
+        }
+        self.stop().await;
+        self.enforce_cache_limit().await;
+        let session = self.session().await?;
+        let requested = file_idx
+            .map(|index| usize::try_from(index).map_err(|_| anyhow::anyhow!("fileIdx inválido")))
+            .transpose()?;
+        let file_id = if let Some(requested) = requested {
+            requested
+        } else {
+            let response = session
+                .add_torrent(
+                    AddTorrent::from_bytes(bytes.clone()),
+                    Some(AddTorrentOptions {
+                        list_only: true,
+                        initial_peers: (!initial_peers.is_empty()).then(|| initial_peers.clone()),
+                        ..Default::default()
+                    }),
+                )
+                .await
+                .context("no se pudo leer el .torrent")?;
+            let AddTorrentResponse::ListOnly(list) = response else {
+                bail!("el .torrent no devolvió la lista de archivos");
+            };
+            let files = list
+                .info
+                .iter_file_details_ext()
+                .enumerate()
+                .map(|(index, file)| (index, file.details.filename.to_pathbuf(), file.details.len))
+                .collect::<Vec<_>>();
+            choose_file(&files, None).context("el torrent no tiene archivos de video")?
+        };
+        let response = session
+            .add_torrent(
+                AddTorrent::from_bytes(bytes),
+                Some(AddTorrentOptions {
+                    only_files: Some(vec![file_id]),
+                    overwrite: true,
+                    peer_limit: Some(self.peer_limit.load(Ordering::Relaxed)),
+                    initial_peers: (!initial_peers.is_empty()).then_some(initial_peers),
+                    ..Default::default()
+                }),
+            )
+            .await
+            .context("no se pudo agregar el .torrent")?;
+        let handle = response
+            .into_handle()
+            .context("el .torrent no se agregó a la sesión")?;
+        tokio::time::timeout(METADATA_TIMEOUT, handle.wait_until_initialized())
+            .await
+            .context("timeout esperando metadata del .torrent")??;
+        let metadata = handle
+            .metadata
+            .load_full()
+            .context("el .torrent no tiene metadata")?;
+        let file = metadata
+            .file_infos
+            .get(file_id)
+            .context("fileIdx fuera de rango")?;
+        validate_path(&file.relative_filename)?;
+        let info = TorrentInfo {
+            info_hash: handle.info_hash().as_string(),
+            file_id,
+            file_name: file.relative_filename.to_string_lossy().to_string(),
+            file_len: file.len,
+            title: if title.trim().is_empty() {
+                handle.name().unwrap_or_else(|| "Flux".to_string())
+            } else {
+                title.to_string()
+            },
+        };
+        *self.active.lock().await = Some(ActiveTorrent {
+            handle,
+            info: info.clone(),
+        });
+        Ok(info)
+    }
+
+    pub async fn cache_stats(&self) -> Value {
+        let dir = self.cache_dir.read().await.clone();
+        let mut files = Vec::new();
+        collect_files(&dir, &mut files);
+        let used: u64 = files.iter().map(|file| file.len).sum();
+        let max = self.cache_max_bytes.load(Ordering::Relaxed);
+        let active = self
+            .active
+            .lock()
+            .await
+            .as_ref()
+            .map(|active| active.info.info_hash.clone());
+        let last = self.last_evicted.lock().await.clone();
+        json!({
+            "dir": dir,
+            "used_bytes": used,
+            "max_bytes": max,
+            "used_gb": used as f64 / (1024.0 * 1024.0 * 1024.0),
+            "max_gb": max as f64 / (1024.0 * 1024.0 * 1024.0),
+            "active_info_hash": active,
+            "last_evicted": last,
+        })
+    }
+
+    pub async fn clear_cache(&self) -> u64 {
+        let dir = self.cache_dir.read().await.clone();
+        let active_name = self
+            .active
+            .lock()
+            .await
+            .as_ref()
+            .map(|active| active.info.file_name.clone());
+        let mut files = Vec::new();
+        collect_files(&dir, &mut files);
+        let mut freed = 0u64;
+        for file in files {
+            if active_name
+                .as_deref()
+                .is_some_and(|name| file.path.to_string_lossy().ends_with(name))
+            {
+                continue;
+            }
+            if tokio::fs::remove_file(&file.path).await.is_ok() {
+                freed = freed.saturating_add(file.len);
+            }
+        }
+        freed
     }
 
     pub async fn open_stream(
@@ -433,12 +608,29 @@ impl TorrentBackend for TorrentEngine {
         TorrentEngine::activate_magnet(self, magnet, file_idx, title).await
     }
 
+    async fn activate_bytes(
+        &self,
+        bytes: Vec<u8>,
+        file_idx: Option<i64>,
+        title: &str,
+    ) -> Result<TorrentInfo> {
+        TorrentEngine::activate_bytes(self, bytes, file_idx, title).await
+    }
+
     async fn open_stream(&self, start: u64) -> Result<Box<dyn TorrentRead>> {
         Ok(Box::new(TorrentEngine::open_stream(self, start).await?))
     }
 
     async fn snapshot(&self) -> Option<Value> {
         TorrentEngine::snapshot(self).await
+    }
+
+    async fn cache_stats(&self) -> Value {
+        TorrentEngine::cache_stats(self).await
+    }
+
+    async fn clear_cache(&self) -> u64 {
+        TorrentEngine::clear_cache(self).await
     }
 
     async fn stop(&self) {
@@ -558,7 +750,7 @@ mod tests {
 
         let handle = seeder
             .add_torrent(
-                librqbit::AddTorrent::from_bytes(bytes),
+                librqbit::AddTorrent::from_bytes(bytes.clone()),
                 Some(AddTorrentOptions {
                     overwrite: true,
                     ..Default::default()
@@ -591,6 +783,27 @@ mod tests {
             .unwrap();
         assert_eq!(downloaded, content);
         engine.stop().await;
+
+        let engine_bytes = TorrentEngine::new(root.join("leecher-bytes"));
+        let info_bytes = tokio::time::timeout(
+            Duration::from_secs(10),
+            engine_bytes.activate_bytes_with_peers(bytes.to_vec(), None, "fixture", vec![peer]),
+        )
+        .await
+        .expect("bytes metadata timeout")
+        .unwrap();
+        assert_eq!(info_bytes.file_len, content.len() as u64);
+        let mut stream_bytes = engine_bytes.open_stream(0).await.unwrap();
+        let mut downloaded_bytes = Vec::new();
+        tokio::time::timeout(
+            Duration::from_secs(10),
+            stream_bytes.read_to_end(&mut downloaded_bytes),
+        )
+        .await
+        .expect("bytes stream timeout")
+        .unwrap();
+        assert_eq!(downloaded_bytes, content);
+        engine_bytes.stop().await;
         seeder.stop().await;
     }
 
@@ -627,5 +840,37 @@ mod tests {
         assert!(validate_path(Path::new("movie.mkv")).is_ok());
         assert!(validate_path(Path::new("../movie.mkv")).is_err());
         assert!(validate_path(Path::new("/etc/passwd")).is_err());
+    }
+
+    #[tokio::test]
+    async fn rejects_empty_torrent_file() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let engine =
+            TorrentEngine::new(std::env::temp_dir().join(format!("catodo-flux-empty-{unique}")));
+        assert!(engine
+            .activate_bytes(Vec::new(), None, "empty")
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
+    async fn reports_and_clears_cache() {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("catodo-flux-stats-{unique}"));
+        let engine = TorrentEngine::new(&dir);
+        let cache = dir.join("flux-cache").join("torrents");
+        std::fs::create_dir_all(&cache).unwrap();
+        std::fs::write(cache.join("old.bin"), vec![0u8; 4096]).unwrap();
+        let stats = engine.cache_stats().await;
+        assert!(stats["used_bytes"].as_u64().unwrap() >= 4096);
+        let freed = engine.clear_cache().await;
+        assert!(freed >= 4096);
+        assert_eq!(engine.cache_stats().await["used_bytes"], 0);
     }
 }

@@ -14,7 +14,6 @@ import {
 } from "../api/client";
 import { Icon } from "../icons";
 import fluxMark from "../assets/flux-mark.png";
-import fluxLogoLight from "../assets/flux-logo-light.png";
 import { UI, useMediaSkin } from "../media/skins";
 import { formatPlaybackTime, formatRate } from "../media/formats";
 import {
@@ -811,6 +810,36 @@ function MagnetCard({
   );
 }
 
+function TorrentUpload({
+  busy,
+  onFile,
+}: {
+  busy: boolean;
+  onFile: (file: File) => void;
+}) {
+  return (
+    <div className="flux-torrent-upload">
+      <div>
+        <span className="flux-eyebrow">ARCHIVO .TORRENT</span>
+        <p>Subí un archivo .torrent y Cátodo elige el video más grande.</p>
+      </div>
+      <label className="flux-button">
+        {busy ? "Abriendo…" : "Elegir .torrent"}
+        <input
+          type="file"
+          accept=".torrent,application/x-bittorrent"
+          disabled={busy}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) onFile(file);
+            event.target.value = "";
+          }}
+        />
+      </label>
+    </div>
+  );
+}
+
 function ItemCard({
   item,
   busy,
@@ -1141,6 +1170,7 @@ export default function FluxChannel() {
   const [magnet, setMagnet] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
   const [addingSource, setAddingSource] = useState(false);
+  const [uploadingTorrent, setUploadingTorrent] = useState(false);
   const [showCatalogs, setShowCatalogs] = useState(false);
   const [homeLoading, setHomeLoading] = useState(false);
   const [homeRevision, setHomeRevision] = useState(0);
@@ -1433,6 +1463,32 @@ export default function FluxChannel() {
     }
   };
 
+  const uploadTorrent = async (file: File) => {
+    setUploadingTorrent(true);
+    setError(null);
+    try {
+      await api.playFluxTorrent(file);
+      await load();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setUploadingTorrent(false);
+    }
+  };
+
+  const clearCache = async () => {
+    setBusy("cache");
+    setError(null);
+    try {
+      await api.command("flux", "clear_cache");
+      await load();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const selectSubtitle = (index: number) =>
     run(`subtitle-${index}`, "select_subtitle", { index });
 
@@ -1719,9 +1775,6 @@ export default function FluxChannel() {
               </section>
             ) : sources.length === 0 ? (
               <section className="flux-onboarding">
-                <div className="flux-onboarding-brand">
-                  <img src={fluxLogoLight} alt="Flux" />
-                </div>
                 <div className="flux-onboarding-add">
                   <span className="flux-step-num">01</span>
                   <h3>Agregá una fuente</h3>
@@ -1772,6 +1825,7 @@ export default function FluxChannel() {
                     <p>Directo por HTTP o en streaming P2P con el motor BitTorrent integrado.</p>
                   </article>
                 </div>
+                <TorrentUpload busy={uploadingTorrent} onFile={uploadTorrent} />
                 <details className="flux-advanced">
                   <summary>Reproducir magnet manual</summary>
                   <MagnetCard
@@ -2025,6 +2079,22 @@ export default function FluxChannel() {
                   </div>
                 )}
 
+                {state?.cache && (
+                  <div className="flux-cache-row">
+                    <span>
+                      CACHÉ {state.cache.used_gb.toFixed(1)} / {state.cache.max_gb.toFixed(0)} GB
+                    </span>
+                    <button
+                      type="button"
+                      className="flux-link"
+                      disabled={busy === "cache"}
+                      onClick={clearCache}
+                    >
+                      {busy === "cache" ? "Limpiando…" : "Limpiar inactivos"}
+                    </button>
+                  </div>
+                )}
+                <TorrentUpload busy={uploadingTorrent} onFile={uploadTorrent} />
                 <details className="flux-advanced">
                   <summary>Reproducir magnet manual</summary>
                   <MagnetCard

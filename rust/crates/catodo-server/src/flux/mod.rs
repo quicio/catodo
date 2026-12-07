@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use anyhow::Context;
 use async_trait::async_trait;
 use catodo_domain::ChannelInfo;
 use futures_util::future::join_all;
@@ -187,9 +188,11 @@ impl FluxChannel {
                 let Some(snapshot) = service.torrent.snapshot().await else {
                     break;
                 };
+                let cache = service.torrent.cache_stats().await;
                 broker.publish(json!({
                     "event": "flux_torrent_stats",
                     "torrent": snapshot,
+                    "cache": cache,
                 }));
             }
         });
@@ -616,6 +619,49 @@ impl FluxChannel {
         Ok(())
     }
 
+    async fn play_torrent(&self, args: &Map<String, Value>) -> anyhow::Result<()> {
+        let path = args
+            .get("path")
+            .and_then(Value::as_str)
+            .ok_or_else(|| anyhow::anyhow!("falta path"))?;
+        let bytes = tokio::fs::read(path)
+            .await
+            .context("no se pudo leer el archivo .torrent")?;
+        let title = args
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or("Torrent manual");
+        let info = self
+            .service
+            .torrent
+            .activate_bytes(bytes, None, title)
+            .await?;
+        let key = format!("torrent|{}", info.info_hash);
+        let remux = !is_native_media(&info.file_name);
+        let handle = self
+            .service
+            .create_torrent_handle(info.file_id, info.file_len, info.file_name)
+            .await;
+        let mut session = self.session.lock().await;
+        session.playback = Some(PlaybackState {
+            handle,
+            title: title.to_string(),
+            addon: "Torrent".to_string(),
+            kind: "torrent".to_string(),
+            remux,
+        });
+        session.progress_key = Some(key);
+        session.last_magnet = None;
+        session.last_stream = None;
+        session.selected_audio = None;
+        session.selected_subtitle = None;
+        session.stage = "playing".to_string();
+        session.error = None;
+        drop(session);
+        self.start_stats_loop().await;
+        Ok(())
+    }
+
     async fn select_audio(&self, args: &Map<String, Value>) -> anyhow::Result<()> {
         let index = args
             .get("index")
@@ -773,6 +819,7 @@ impl Channel for FluxChannel {
         let home_settings = self.service.home_settings(&catalogs);
         let history = self.service.history();
         let torrent = self.service.torrent.snapshot().await;
+        let cache = self.service.torrent.cache_stats().await;
         let session = self.session.lock().await;
         let resume_seconds = session
             .progress_key
@@ -809,6 +856,7 @@ impl Channel for FluxChannel {
             "loading": session.loading,
             "error": session.error,
             "torrent": torrent,
+            "cache": cache,
         }))
     }
 
@@ -834,6 +882,11 @@ impl Channel for FluxChannel {
             "select_video" => self.select_video(&args).await,
             "select_stream" => self.select_stream(&args).await,
             "play_magnet" => self.play_magnet(&args).await,
+            "play_torrent" => self.play_torrent(&args).await,
+            "clear_cache" => {
+                self.service.torrent.clear_cache().await;
+                Ok(())
+            }
             "retry" => self.retry().await,
             "progress" => self.progress(&args).await,
             "select_audio" => self.select_audio(&args).await,
@@ -951,12 +1004,29 @@ mod tests {
             Ok(fake_info())
         }
 
+        async fn activate_bytes(
+            &self,
+            _bytes: Vec<u8>,
+            _file_idx: Option<i64>,
+            _title: &str,
+        ) -> anyhow::Result<TorrentInfo> {
+            Ok(fake_info())
+        }
+
         async fn open_stream(&self, _start: u64) -> anyhow::Result<Box<dyn TorrentRead>> {
             anyhow::bail!("fake stream")
         }
 
         async fn snapshot(&self) -> Option<Value> {
             Some(json!({"info_hash": "fake", "progress": 0.0}))
+        }
+
+        async fn cache_stats(&self) -> Value {
+            json!({"used_bytes": 0, "max_bytes": 0})
+        }
+
+        async fn clear_cache(&self) -> u64 {
+            0
         }
 
         async fn stop(&self) {

@@ -391,6 +391,17 @@ export interface FluxState {
   loading: string | null;
   error: string | null;
   torrent: FluxTorrentState | null;
+  cache?: FluxCacheState;
+}
+
+export interface FluxCacheState {
+  dir?: string;
+  used_bytes: number;
+  max_bytes: number;
+  used_gb: number;
+  max_gb: number;
+  active_info_hash?: string | null;
+  last_evicted?: string | null;
 }
 
 export interface IptvEntry {
@@ -580,6 +591,18 @@ export const api = {
     request<
       FluxSourcesResponse & { ok: boolean; health: FluxSourceHealth }
     >(`/api/flux/sources/${id}/test`, { method: "POST" }),
+  playFluxTorrent: async (file: Blob) => {
+    const response = await fetch("/api/flux/torrent", {
+      method: "POST",
+      headers: { "content-type": "application/x-bittorrent" },
+      body: file,
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null);
+      throw new Error(payload?.detail || `No se pudo abrir el .torrent (${response.status})`);
+    }
+    return (await response.json()) as { ok: boolean };
+  },
   state: () => request<AppState>("/api/state"),
   config: () => request<RuntimeConfig>("/api/config"),
   setConfig: (patch: Record<string, unknown>) =>
