@@ -194,6 +194,23 @@ export default function ArcadeLauncher({ state }: { state: AppState }) {
   const items: ArcadeSystem[] | ArcadeGame[] = activeSystem ? activeSystem.games : systems;
   const isGamesLevel = !!activeSystem;
   const embedded = data?.mode === "embedded" && data.playing === true;
+  const arcadeBackRef = useRef<() => boolean>(() => false);
+  arcadeBackRef.current = () => {
+    if (embedded) return false;
+    if (isGamesLevel) {
+      setFocused(0);
+      setSelectedSystem(null);
+      return true;
+    }
+    return false;
+  };
+  useEffect(() => {
+    const onBack = (event: Event) => {
+      if (arcadeBackRef.current()) event.preventDefault();
+    };
+    window.addEventListener("catodo:back", onBack);
+    return () => window.removeEventListener("catodo:back", onBack);
+  }, []);
 
   // Viewport del scroll para virtualizar la grilla de juegos (SNES/PSX llegan a
   // 1000+ fichas): solo se montan las filas visibles (+ un margen de overscan).
@@ -291,10 +308,6 @@ export default function ArcadeLauncher({ state }: { state: AppState }) {
         e.preventDefault();
         if (isGamesRef.current) launch((list[cur] as ArcadeGame).rel);
         else selectSystem((list[cur] as ArcadeSystem).name);
-      } else if (e.key === "Escape" && isGamesRef.current) {
-        e.preventDefault();
-        setFocused(0);
-        setSelectedSystem(null);
       }
     };
     document.addEventListener("keydown", onKey, true);
@@ -783,6 +796,15 @@ function EmbeddedPlayer({ data, onStop }: { data: ArcadeData; onStop: () => void
   const [tuning, setTuning] = useState(false);
   const tuningRef = useRef(tuning);
   tuningRef.current = tuning;
+  useEffect(() => {
+    const onBack = (event: Event) => {
+      event.preventDefault();
+      if (tuningRef.current) setTuning(false);
+      else onStop();
+    };
+    window.addEventListener("catodo:back", onBack);
+    return () => window.removeEventListener("catodo:back", onBack);
+  }, [onStop]);
 
   // El HUD (datos del core/fps y botones) se oculta solo a los pocos segundos
   // para no tapar el juego; vuelve al mover el mouse o tocar la pantalla.
@@ -922,12 +944,6 @@ function EmbeddedPlayer({ data, onStop }: { data: ArcadeData; onStop: () => void
         return;
       }
       if (tuningRef.current) {
-        if (event.key === "Escape") setTuning(false);
-        return;
-      }
-      if (event.key === "Escape") {
-        send("release", "start");
-        onStop();
         return;
       }
       const button = KEYMAP[event.key];

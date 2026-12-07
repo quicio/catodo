@@ -585,6 +585,16 @@ impl Channel for IptvChannel {
             }
             "next" => self.step(1).await,
             "prev" | "previous" => self.step(-1).await,
+            "stop" => {
+                self.kill_child().await;
+                *self.last_error.write().await = None;
+                *self.current.write().await = None;
+                self.broker.publish(json!({
+                    "event": "iptv_stream_stopped",
+                    "channel_id": CHANNEL_ID,
+                }));
+                Ok(())
+            }
             "refresh" => {
                 let _ = self.load_entries(true).await;
                 self.start_health_check().await;

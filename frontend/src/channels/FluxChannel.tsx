@@ -117,6 +117,17 @@ function isPlayable(stream: FluxStream): boolean {
   );
 }
 
+function groupItemsByAddon(items: FluxCatalogItem[]): [string, FluxCatalogItem[]][] {
+  const groups = new Map<string, FluxCatalogItem[]>();
+  for (const item of items) {
+    const key = item.addon_name || "Fuente";
+    const list = groups.get(key) ?? [];
+    list.push(item);
+    groups.set(key, list);
+  }
+  return [...groups.entries()];
+}
+
 function shuffle<T>(items: T[]): T[] {
   const copy = [...items];
   for (let index = copy.length - 1; index > 0; index -= 1) {
@@ -184,13 +195,17 @@ function Player({
   onAudio,
   onSubtitle,
   onEnded,
+  nextTitle,
+  autoNext,
 }: {
   state: FluxState;
   onStop: () => void;
   onRetry: () => void;
   onAudio: (index: number | null) => void;
   onSubtitle: (index: number | null) => void;
-  onEnded: () => void;
+  onEnded: (preference?: { lang?: string; label?: string }) => void;
+  nextTitle?: string | null;
+  autoNext: boolean;
 }) {
   const [failed, setFailed] = useState(false);
   const [tracks, setTracks] = useState<FluxTracks | null>(null);
@@ -201,6 +216,10 @@ function Player({
       : "off";
   });
   const [panel, setPanel] = useState<"audio" | "subs" | "speed" | null>(null);
+  const [nextIn, setNextIn] = useState<number | null>(null);
+  const [endPreference, setEndPreference] = useState<
+    { lang?: string; label?: string } | undefined
+  >(undefined);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -409,6 +428,20 @@ function Player({
           Number(subtitleSelection.slice("track-".length))
         ]?.label ?? "Apagados";
 
+  const endRef = useRef({ onEnded, endPreference });
+  endRef.current = { onEnded, endPreference };
+  useEffect(() => {
+    if (nextIn === null) return;
+    if (nextIn <= 0) {
+      setNextIn(null);
+      const current = endRef.current;
+      current.onEnded(current.endPreference);
+      return;
+    }
+    const timer = window.setTimeout(() => setNextIn(nextIn - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [nextIn]);
+
   return (
     <div
       className="flux-player"
@@ -474,7 +507,19 @@ function Player({
         onPlaying={() => setBuffering(false)}
         onCanPlay={() => setBuffering(false)}
         onEnded={(event) => {
-          saveProgress(event.currentTarget, true).finally(onEnded);
+          const selectedIndex = subtitleSelection.startsWith("track-")
+            ? Number(subtitleSelection.slice("track-".length))
+            : -1;
+          const preference =
+            selectedIndex >= 0 ? subtitleOptions[selectedIndex] : undefined;
+          const pref = preference
+            ? { lang: preference.lang, label: preference.label }
+            : undefined;
+          saveProgress(event.currentTarget, true).then(() => {
+            setEndPreference(pref);
+            if (autoNext && nextTitle) setNextIn(5);
+            else onEnded(pref);
+          });
         }}
         onError={() => setFailed(true)}
       >
@@ -695,6 +740,35 @@ function Player({
           </div>
         </div>
       </div>
+
+      {nextIn !== null && (
+        <div className="flux-next-overlay" role="status">
+          <div>
+            <span>▶ Siguiente episodio en {nextIn}s</span>
+            <strong>{nextTitle}</strong>
+          </div>
+          <div className="flux-next-actions">
+            <button
+              type="button"
+              className="flux-button primary"
+              onClick={() => {
+                setNextIn(null);
+                const current = endRef.current;
+                current.onEnded(current.endPreference);
+              }}
+            >
+              Ahora
+            </button>
+            <button
+              type="button"
+              className="flux-button"
+              onClick={() => setNextIn(null)}
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1054,12 +1128,40 @@ export default function FluxChannel() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [searchFilter, setSearchFilter] = useState<"all" | "movie" | "series">("all");
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
+    try {
+      const raw = window.localStorage.getItem("catodo:flux-recent-searches");
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string") : [];
+    } catch {
+      return [];
+    }
+  });
   const [magnet, setMagnet] = useState("");
   const [showCatalogs, setShowCatalogs] = useState(false);
   const [homeLoading, setHomeLoading] = useState(false);
   const [homeRevision, setHomeRevision] = useState(0);
   const homeRequested = useRef(false);
   const lastAddonRef = useRef<string | null>(null);
+  const [autoNext, setAutoNext] = useState(() => {
+    try {
+      return window.localStorage.getItem("catodo:flux-auto-next") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    const onAutoNext = () => {
+      try {
+        setAutoNext(window.localStorage.getItem("catodo:flux-auto-next") !== "0");
+      } catch {
+        setAutoNext(true);
+      }
+    };
+    window.addEventListener("catodo:flux-auto-next", onAutoNext);
+    return () => window.removeEventListener("catodo:flux-auto-next", onAutoNext);
+  }, []);
   const spotlightPool = useMemo(
     () => buildSpotlightPool(state?.home_rows ?? []),
     [state?.home_rows],
@@ -1172,10 +1274,22 @@ export default function FluxChannel() {
     return () => window.removeEventListener("catodo:back", onBack);
   }, []);
 
-  const search = () => {
-    if (!query.trim()) return;
+  const search = (term?: string) => {
+    const value = (term ?? query).trim();
+    if (!value) return;
+    setQuery(value);
+    setSearchFilter("all");
     setShowCatalogs(false);
-    run("search", "search", { query: query.trim() });
+    setRecentSearches((previous) => {
+      const next = [value, ...previous.filter((entry) => entry !== value)].slice(0, 6);
+      try {
+        window.localStorage.setItem("catodo:flux-recent-searches", JSON.stringify(next));
+      } catch {
+        // Sin storage, el historial dura la sesión.
+      }
+      return next;
+    });
+    run("search", "search", { query: value });
   };
 
   const openCatalog = (catalog: FluxCatalogRef) =>
@@ -1244,7 +1358,10 @@ export default function FluxChannel() {
     run(`stream-${index}`, "select_stream", { index });
   };
 
-  const playNext = async (next: FluxVideo) => {
+  const playNext = async (
+    next: FluxVideo,
+    preference?: { lang?: string; label?: string },
+  ) => {
     if (!state?.meta) return;
     setBusy("next");
     setError(null);
@@ -1255,6 +1372,16 @@ export default function FluxChannel() {
         id: next.id,
       });
       const nextState = await api.fluxState();
+      if (preference) {
+        const subtitleIndex = nextState.subtitles.findIndex(
+          (subtitle) =>
+            (preference.lang && subtitle.lang === preference.lang) ||
+            (preference.label && subtitle.label === preference.label),
+        );
+        if (subtitleIndex >= 0) {
+          await api.command("flux", "select_subtitle", { index: subtitleIndex });
+        }
+      }
       const playable = nextState.streams.filter(isPlayable);
       if (playable.length === 0) {
         setState(nextState);
@@ -1292,6 +1419,10 @@ export default function FluxChannel() {
       state.meta?.type === "series"
         ? nextEpisode(state.meta.videos, state.selected_video)
         : null;
+    const nextTitle = next
+      ? next.title ||
+        (next.episode !== undefined ? `Episodio ${next.episode}` : null)
+      : null;
     return (
       <Player
         key={state.playback.handle}
@@ -1300,10 +1431,12 @@ export default function FluxChannel() {
         onRetry={() => run("retry", "retry")}
         onAudio={(index) => run(`audio-${index ?? "orig"}`, "select_audio", { index })}
         onSubtitle={(index) => run(`subtitle-${index ?? "off"}`, "select_subtitle", { index })}
-        onEnded={() => {
-          if (next) playNext(next);
+        onEnded={(preference) => {
+          if (autoNext && next) playNext(next, preference);
           else run("stop", "stop");
         }}
+        nextTitle={nextTitle}
+        autoNext={autoNext}
       />
     );
   }
@@ -1313,6 +1446,11 @@ export default function FluxChannel() {
   const meta = state?.meta ?? null;
   const items = state?.items ?? [];
   const stage = state?.stage ?? "home";
+  const searchItems =
+    stage === "search" && searchFilter !== "all"
+      ? items.filter((item) => item.type === searchFilter)
+      : items;
+  const searchGroups = stage === "search" ? groupItemsByAddon(searchItems) : [];
   const homeRows = state?.home_rows ?? [];
   const history = state?.history ?? [];
   const spotlightItem = spotlightPool[spotlightIndex] ?? spotlightPool[0] ?? null;
@@ -1397,7 +1535,9 @@ export default function FluxChannel() {
               </button>
               <span className="flux-eyebrow">
                 {stage === "search"
-                  ? `RESULTADOS · ${state?.query ?? ""}`
+                  ? `RESULTADOS · ${state?.query ?? ""}${
+                      searchItems.length ? ` · ${searchItems.length}` : ""
+                    }`
                   : state?.selected_catalog
                     ? `${state.selected_catalog.addon_name} · ${state.selected_catalog.name} · ${items.length}`
                     : "CATÁLOGO"}
@@ -1421,8 +1561,68 @@ export default function FluxChannel() {
             )}
             {state?.loading === "search" || state?.loading === "catalog" ? (
               <div className="flux-empty-line">Cargando…</div>
-            ) : items.length === 0 ? (
+            ) : searchItems.length === 0 ? (
               <div className="flux-empty-line">Sin resultados.</div>
+            ) : stage === "search" ? (
+              <>
+                <div className="flux-search-filters" role="group" aria-label="Filtrar resultados">
+                  {[
+                    { id: "all", label: "Todo" },
+                    { id: "movie", label: "Películas" },
+                    { id: "series", label: "Series" },
+                  ].map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      className={`flux-filter-pill ${
+                        searchFilter === option.id ? "active" : ""
+                      }`}
+                      aria-pressed={searchFilter === option.id}
+                      onClick={() =>
+                        setSearchFilter(option.id as "all" | "movie" | "series")
+                      }
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                {searchGroups.map(([addon, group]) => (
+                  <section className="flux-search-group" key={addon}>
+                    <div className="flux-section-head">
+                      <span className="flux-eyebrow">
+                        {addon} · {group.length}
+                      </span>
+                    </div>
+                    <div className="flux-item-grid">
+                      {group.map((item) => (
+                        <ItemCard
+                          key={`${item.addon_id}-${item.id}`}
+                          item={item}
+                          busy={busy !== null}
+                          onOpen={() => openMeta(item)}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ))}
+                {recentSearches.length > 0 && (
+                  <div className="flux-search-recent">
+                    <span className="flux-eyebrow">BÚSQUEDAS RECIENTES</span>
+                    <div className="flux-search-chips">
+                      {recentSearches.map((term) => (
+                        <button
+                          key={term}
+                          type="button"
+                          className="flux-search-chip"
+                          onClick={() => search(term)}
+                        >
+                          {term}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
             ) : (
               <>
                 <div className="flux-item-grid">

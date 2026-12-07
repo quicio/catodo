@@ -44,6 +44,16 @@ Flux SHALL expose enabled-addon catalogs, a search entry point, metadata details
 - **WHEN** el término coincide con una serie que no está en el catálogo de películas
 - **THEN** la búsqueda igualmente la encuentra consultando todos los catálogos search-capable del addon
 
+#### Scenario: Filtrar y agrupar resultados
+
+- **WHEN** la búsqueda devuelve películas y series de varios addons
+- **THEN** los resultados se agrupan por addon y se pueden filtrar con Todo / Películas / Series
+
+#### Scenario: Historial de búsquedas
+
+- **WHEN** el operador busca un término
+- **THEN** queda en las últimas 6 búsquedas y se puede repetir con un click
+
 #### Scenario: Open a meta with episodes
 
 - **WHEN** the selected meta contains series videos
@@ -116,6 +126,11 @@ Flux SHALL reuse the existing media player chrome for play/pause, seek, volume, 
 - **WHEN** the operator selects a subtitle returned by an addon
 - **THEN** the player renders the converted WebVTT track and keeps it selected for the session.
 
+#### Scenario: ASS/SSA addon subtitle
+
+- **WHEN** el addon entrega un subtítulo ASS/SSA
+- **THEN** Flux lo convierte a WebVTT con ffmpeg y lo reproduce como cualquier otro subtítulo
+
 #### Scenario: Playback error
 
 - **WHEN** the stream fails to open or stalls beyond the timeout
@@ -133,7 +148,17 @@ Cuando termina un episodio de una serie, Flux SHALL avanzar automáticamente al 
 #### Scenario: Fin de episodio
 
 - **WHEN** termina el episodio actual y existe el siguiente en la misma temporada
-- **THEN** Flux selecciona ese episodio, elige un stream del mismo addon (o el primero reproducible) y empieza a reproducirlo
+- **THEN** Flux muestra una cuenta regresiva de 5 segundos con opciones **Ahora** y **Cancelar**, y al terminar selecciona ese episodio, elige un stream del mismo addon (o el primero reproducible) y empieza a reproducirlo
+
+#### Scenario: Subtítulos entre episodios
+
+- **WHEN** el episodio actual tenía un subtítulo seleccionado
+- **THEN** el siguiente episodio intenta conservar el mismo idioma
+
+#### Scenario: Auto-next desactivado
+
+- **WHEN** el operador desactiva “Reproducir el siguiente episodio automáticamente” en Ajustes → Flux
+- **THEN** al terminar el episodio no se avanza solo y se vuelve a la ficha
 
 #### Scenario: Fin de temporada
 

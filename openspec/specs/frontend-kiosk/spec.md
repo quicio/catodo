@@ -63,6 +63,20 @@ existing window, not start another instance.
 - **WHEN** the operator chooses `Salir de Cátodo`
 - **THEN** the same quit confirmation and backend shutdown as the in-app action run.
 
+### Requirement: Back navigation
+
+Escape SHALL first offer the active channel a chance to go back one step (cerrar overlays, player → ficha, catálogo → inicio, juego → sistemas) and only go to Home when the channel is already at its root. Gamepad B/Start/Select SHALL use the same path.
+
+#### Scenario: Escape dentro de Flux
+
+- **WHEN** el operador presiona Escape en el player, la ficha o un catálogo de Flux
+- **THEN** vuelve un paso dentro de Flux; en el inicio de Flux vuelve al Home
+
+#### Scenario: Escape en un player
+
+- **WHEN** el operador presiona Escape en Media o IPTV con un player o panel abierto
+- **THEN** cierra primero ese overlay/player; si ya no queda nada, vuelve al Home
+
 ### Requirement: Gamepad navigation
 
 The kiosk SHALL let the user control the UI with a connected gamepad (Xbox,

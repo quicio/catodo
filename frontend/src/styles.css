@@ -2075,6 +2075,69 @@ html[data-glow="on"] .vol-hud {
   color: var(--text-dim);
 }
 
+.flux-search-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.flux-filter-pill {
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+}
+
+.flux-filter-pill.active {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.flux-filter-pill:focus-visible,
+.flux-search-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.flux-search-group {
+  margin-top: 18px;
+}
+
+.flux-search-recent {
+  margin-top: 24px;
+}
+
+.flux-search-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.flux-search-chip {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.flux-search-chip:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--text);
+}
+
 .flux-item-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
@@ -2683,6 +2746,46 @@ html[data-glow="on"] .vol-hud {
   .flux-episode-grid {
     grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   }
+}
+
+.flux-next-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--text);
+  text-align: center;
+}
+
+.flux-next-overlay > div:first-child {
+  display: grid;
+  gap: 6px;
+}
+
+.flux-next-overlay span {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: var(--accent);
+}
+
+.flux-next-overlay strong {
+  max-width: 70ch;
+  font-family: var(--font-display);
+  font-size: clamp(20px, 3vw, 32px);
+  font-weight: 600;
+}
+
+.flux-next-actions {
+  display: flex;
+  gap: 10px;
 }
 
 .flux-player-error {

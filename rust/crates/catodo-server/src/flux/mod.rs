@@ -21,6 +21,7 @@ use futures_util::future::join_all;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
+use tokio::process::Command;
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 
@@ -874,7 +875,10 @@ impl Channel for FluxChannel {
         let text = addons::fetch_text(&self.service, &subtitle.url)
             .await
             .ok()?;
-        let vtt = addons::to_webvtt(&text).ok()?;
+        let vtt = match addons::to_webvtt(&text) {
+            Ok(vtt) => vtt,
+            Err(_) => ass_to_webvtt(&self.service, &text, ordinal).await?,
+        };
         let dir = self.service.data_dir().join("flux-cache").join("subs");
         tokio::fs::create_dir_all(&dir).await.ok()?;
         let digest = Sha256::digest(subtitle.url.as_bytes());
@@ -887,6 +891,32 @@ impl Channel for FluxChannel {
         tokio::fs::write(&path, vtt).await.ok()?;
         Some(path)
     }
+}
+
+/// ASS/SSA no se puede convertir con el parser básico; ffmpeg sí entiende
+/// los estilos y lo baja a WebVTT.
+async fn ass_to_webvtt(service: &FluxService, text: &str, ordinal: usize) -> Option<String> {
+    let dir = service.data_dir().join("flux-cache").join("subs");
+    tokio::fs::create_dir_all(&dir).await.ok()?;
+    let input = dir.join(format!("ass-{}-{ordinal}.ass", std::process::id()));
+    tokio::fs::write(&input, text).await.ok()?;
+    let output = tokio::time::timeout(
+        Duration::from_secs(15),
+        Command::new(crate::ffmpeg::resolve_binary("ffmpeg"))
+            .args(["-hide_banner", "-loglevel", "error", "-i"])
+            .arg(&input)
+            .args(["-f", "webvtt", "-"])
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    let _ = tokio::fs::remove_file(&input).await;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8(output.stdout).ok()
 }
 
 #[cfg(test)]

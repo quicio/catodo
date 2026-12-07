@@ -170,6 +170,17 @@ export default function IptvChannel() {
   }, [allGroups, showUnavailable]);
   const group = groups[Math.min(groupIdx, Math.max(groups.length - 1, 0))];
   const current = data?.current ?? null;
+  const currentRef = useRef(current);
+  currentRef.current = current;
+  useEffect(() => {
+    const onBack = (event: Event) => {
+      if (!currentRef.current) return;
+      event.preventDefault();
+      channelCommand({ command: "stop" }).then(load).catch(() => {});
+    };
+    window.addEventListener("catodo:back", onBack);
+    return () => window.removeEventListener("catodo:back", onBack);
+  }, [load]);
   const health = data?.health;
 
   useEffect(() => {

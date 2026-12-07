@@ -115,9 +115,12 @@ specs.
   `flux_cache_dir`/`flux_cache_max_gb`/`flux_max_peers`/`flux_seed_enabled` son
   local-only. Media y Flux comparten `PlayerPanel`, skins y formatos; el
   subtítulo elegido sobrevive al empezar la reproducción y los `.srt` en
-  UTF-16/Latin-1 se convierten a WebVTT. Al terminar un episodio de serie,
-  Flux pasa solo al siguiente (misma temporada o la siguiente) usando el mismo
-  addon. Los helpers de ffmpeg viven en `ffmpeg.rs` (no en `iptv.rs`); H.264 y
+  UTF-16/Latin-1 se convierten a WebVTT; los ASS/SSA se convierten con ffmpeg.
+  Al terminar un episodio de serie, Flux muestra una cuenta regresiva de 5 s
+  (con Ahora/Cancelar), pasa solo al siguiente usando el mismo addon e intenta
+  conservar el idioma del subtítulo; se puede desactivar en Ajustes → Flux.
+  La búsqueda consulta todos los catálogos search-capable, agrupa por addon y
+  permite filtrar Todo/Películas/Series y repetir búsquedas recientes. Los helpers de ffmpeg viven en `ffmpeg.rs` (no en `iptv.rs`); H.264 y
   AV1 se copian sin transcodificar y el resto usa libx264. Medición: 12 s de
   AV1 copiado consumen ~0,6 s de CPU vs ~17 s con libx264. `.torrent` upload,
   LRU de caché y paridad completa de eventos quedan para la próxima etapa.

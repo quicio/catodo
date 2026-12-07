@@ -197,6 +197,29 @@ export default function MediaChannel({
   const lastVolumeRef = useRef(volume > 0 ? volume : 50);
   const volumeTimerRef = useRef<number | null>(null);
   const volumeDraggingRef = useRef(false);
+  const mediaBackRef = useRef<() => boolean>(() => false);
+  mediaBackRef.current = () => {
+    if (skinMenuOpen) {
+      setSkinMenuOpen(false);
+      return true;
+    }
+    if (showList) {
+      setShowList(false);
+      return true;
+    }
+    if (panel) {
+      setPanel(null);
+      return true;
+    }
+    return false;
+  };
+  useEffect(() => {
+    const onBack = (event: Event) => {
+      if (mediaBackRef.current()) event.preventDefault();
+    };
+    window.addEventListener("catodo:back", onBack);
+    return () => window.removeEventListener("catodo:back", onBack);
+  }, []);
 
   const chApi = (suffix: string) => `/api/channels/${channelId}${suffix}`;
 

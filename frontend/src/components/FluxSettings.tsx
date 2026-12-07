@@ -71,6 +71,13 @@ function healthText(source: FluxSource): string {
 
 export default function FluxSettings() {
   const { skinId, setSkin } = useMediaSkin();
+  const [autoNext, setAutoNext] = useState(() => {
+    try {
+      return window.localStorage.getItem("catodo:flux-auto-next") !== "0";
+    } catch {
+      return true;
+    }
+  });
   const [sources, setSources] = useState<FluxSource[]>([]);
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
@@ -251,6 +258,34 @@ export default function FluxSettings() {
           </select>
         </label>
       </div>
+
+      <div style={sectionLabel}>REPRODUCCIÓN</div>
+      <label
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "0 4px 6px",
+          fontSize: 12,
+          cursor: "pointer",
+        }}
+      >
+        <input
+          type="checkbox"
+          checked={autoNext}
+          onChange={(event) => {
+            const next = event.target.checked;
+            setAutoNext(next);
+            try {
+              window.localStorage.setItem("catodo:flux-auto-next", next ? "1" : "0");
+            } catch {
+              // Sin storage, la preferencia dura lo que dure la sesión.
+            }
+            window.dispatchEvent(new Event("catodo:flux-auto-next"));
+          }}
+        />
+        <span>Reproducir el siguiente episodio automáticamente</span>
+      </label>
 
       <div style={sectionLabel}>INICIO</div>
       <div style={{ display: "grid", gap: 8, padding: "0 4px 4px" }}>
