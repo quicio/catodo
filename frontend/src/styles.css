@@ -1791,7 +1791,7 @@ html[data-glow="on"] .vol-hud {
 .flux-title {
   margin: 1px 0 0;
   font-family: var(--font-display);
-  font-size: clamp(36px, 5.4vw, 64px);
+  font-size: clamp(24px, 2.2vw, 40px);
   font-weight: 700;
   line-height: 0.9;
   letter-spacing: -0.04em;
@@ -4282,4 +4282,180 @@ button.flux-row-title {
   display: flex;
   justify-content: center;
   margin-top: 18px;
+}
+
+/* 4K / TV grande: la escala por vh llegaba al techo pensado para 1080p. */
+@media (min-width: 2400px) {
+  .home-root {
+    gap: 64px;
+    padding: max(80px, var(--safe-y)) max(120px, var(--safe-x));
+  }
+
+  .home-grid {
+    width: min(2400px, calc(100% - 320px));
+    gap: 40px;
+  }
+
+  .home-card {
+    padding: 48px 40px;
+    gap: 20px;
+    border-radius: 24px;
+  }
+
+  .home-card-icon {
+    width: 100px;
+    height: 100px;
+  }
+
+  .home-card-icon svg {
+    width: 48px;
+    height: 48px;
+  }
+
+  .home-card-name {
+    font-size: calc(clamp(40px, 2.6vh, 64px) * var(--density-scale));
+  }
+
+  .home-card-ch {
+    font-size: calc(clamp(24px, 1.5vh, 30px) * var(--density-scale));
+  }
+
+  .home-hint {
+    font-size: calc(clamp(24px, 1.4vh, 34px) * var(--density-scale));
+  }
+
+  .home-brand-title {
+    font-size: calc(clamp(110px, 7vh, 180px) * var(--density-scale));
+  }
+
+  .home-brand-sub {
+    font-size: calc(clamp(20px, 1.4vh, 30px) * var(--density-scale));
+  }
+
+  .home-clock-time {
+    font-size: clamp(80px, 5.5vh, 130px);
+  }
+
+  .home-clock-date {
+    font-size: clamp(20px, 1.5vh, 30px);
+  }
+
+  .home-settings-label {
+    font-size: 18px;
+  }
+
+  .channel-menu {
+    width: min(1000px, 40vw);
+    max-height: min(86vh, 1200px);
+  }
+
+  .channel-menu-head {
+    font-size: 24px;
+    padding: 26px 30px;
+  }
+
+  .channel-menu-item {
+    font-size: 34px;
+    min-height: 88px;
+    padding: 24px 28px;
+  }
+
+  .channel-menu-num {
+    width: 56px;
+    font-size: 22px;
+  }
+
+  .channel-menu-now {
+    font-size: 18px;
+  }
+
+  .channel-menu-foot {
+    font-size: 20px;
+    padding: 20px 30px;
+  }
+
+  .settings-panel {
+    width: min(1900px, 96vw);
+  }
+
+  .settings-body {
+    grid-template-columns: 340px minmax(0, 1fr);
+  }
+
+  .settings-title {
+    font-size: 22px;
+  }
+
+  .settings-nav-item {
+    font-size: 24px;
+    min-height: 64px;
+    padding: 18px 20px;
+  }
+
+  .settings-nav-label {
+    font-size: 18px;
+  }
+
+  .settings-content {
+    font-size: 24px;
+    padding: 16px 48px 48px;
+  }
+
+  .settings-content [style*="font-size: 9px"],
+  .settings-content [style*="font-size: 9.5px"] {
+    font-size: 18px !important;
+  }
+
+  .settings-content [style*="font-size: 10px"],
+  .settings-content [style*="font-size: 10.5px"] {
+    font-size: 20px !important;
+  }
+
+  .settings-content [style*="font-size: 11px"],
+  .settings-content [style*="font-size: 11.5px"] {
+    font-size: 22px !important;
+  }
+
+  .settings-content [style*="font-size: 12px"],
+  .settings-content [style*="font-size: 12.5px"] {
+    font-size: 24px !important;
+  }
+
+  .settings-content [style*="font-size: 13px"] {
+    font-size: 26px !important;
+  }
+
+  .settings-footer {
+    font-size: 20px;
+    padding: 18px 48px;
+  }
+
+  .settings-close {
+    width: 64px;
+    height: 64px;
+  }
+}
+
+.webview-scale-fallback {
+  position: absolute;
+  right: max(16px, var(--safe-x));
+  bottom: max(16px, var(--safe-y));
+  z-index: 3;
+  max-width: 420px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.flux-error-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  white-space: nowrap;
 }

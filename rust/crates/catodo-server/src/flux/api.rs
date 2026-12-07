@@ -21,6 +21,12 @@ use crate::ServerState;
 
 use super::sources::FluxSource;
 
+const MAX_TORRENT_BYTES: usize = 10 * 1024 * 1024;
+
+fn torrent_too_large(len: usize) -> bool {
+    len > MAX_TORRENT_BYTES
+}
+
 type FluxError = (StatusCode, Json<Value>);
 type FluxResult = Result<Json<Value>, FluxError>;
 
@@ -757,7 +763,7 @@ pub async fn play_torrent(
     if body.is_empty() {
         return Err(bad_request("el archivo .torrent está vacío"));
     }
-    if body.len() > 10 * 1024 * 1024 {
+    if torrent_too_large(body.len()) {
         return Err(bad_request("el archivo .torrent supera 10 MB"));
     }
     let dir = state.flux.data_dir().join("flux-cache").join("uploads");
@@ -793,8 +799,14 @@ pub async fn play_torrent(
 
 #[cfg(test)]
 mod tests {
-    use super::parse_range;
+    use super::{parse_range, torrent_too_large, MAX_TORRENT_BYTES};
     use axum::http::HeaderValue;
+
+    #[test]
+    fn rejects_oversized_torrent_payloads() {
+        assert!(!torrent_too_large(MAX_TORRENT_BYTES));
+        assert!(torrent_too_large(MAX_TORRENT_BYTES + 1));
+    }
 
     #[test]
     fn parses_ranges() {

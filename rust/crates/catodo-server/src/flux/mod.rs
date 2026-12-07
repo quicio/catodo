@@ -588,6 +588,11 @@ impl FluxChannel {
             .get("title")
             .and_then(Value::as_str)
             .unwrap_or("Magnet manual");
+        self.broker.publish(json!({
+            "event": "flux_torrent_stage",
+            "stage": "metadata",
+            "title": title,
+        }));
         let info = self
             .service
             .torrent
@@ -615,6 +620,11 @@ impl FluxChannel {
         session.stage = "playing".to_string();
         session.error = None;
         drop(session);
+        self.broker.publish(json!({
+            "event": "flux_torrent_stage",
+            "stage": "playing",
+            "title": title,
+        }));
         self.start_stats_loop().await;
         Ok(())
     }
@@ -631,6 +641,11 @@ impl FluxChannel {
             .get("title")
             .and_then(Value::as_str)
             .unwrap_or("Torrent manual");
+        self.broker.publish(json!({
+            "event": "flux_torrent_stage",
+            "stage": "metadata",
+            "title": title,
+        }));
         let info = self
             .service
             .torrent
@@ -658,6 +673,11 @@ impl FluxChannel {
         session.stage = "playing".to_string();
         session.error = None;
         drop(session);
+        self.broker.publish(json!({
+            "event": "flux_torrent_stage",
+            "stage": "playing",
+            "title": title,
+        }));
         self.start_stats_loop().await;
         Ok(())
     }
@@ -885,6 +905,10 @@ impl Channel for FluxChannel {
             "play_torrent" => self.play_torrent(&args).await,
             "clear_cache" => {
                 self.service.torrent.clear_cache().await;
+                self.broker.publish(json!({
+                    "event": "flux_torrent_cache",
+                    "cache": self.service.torrent.cache_stats().await,
+                }));
                 Ok(())
             }
             "retry" => self.retry().await,
@@ -899,7 +923,14 @@ impl Channel for FluxChannel {
                 Ok(())
             }
             "stop" => {
+                let had_torrent = self.service.torrent.snapshot().await.is_some();
                 self.stop().await;
+                if had_torrent {
+                    self.broker.publish(json!({
+                        "event": "flux_torrent_stage",
+                        "stage": "stopped",
+                    }));
+                }
                 Ok(())
             }
             "back" => {

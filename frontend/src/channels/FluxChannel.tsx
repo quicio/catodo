@@ -1644,7 +1644,17 @@ export default function FluxChannel() {
             {state?.error && (
               <div className="flux-error" role="alert">
                 <Icon name="x" size={16} strokeWidth={2} color="currentColor" />
-                {state.error}
+                <span>{state.error}</span>
+                <span className="flux-error-actions">
+                  {state.error.toLowerCase().includes("caché") && (
+                    <button type="button" className="flux-link" onClick={clearCache}>
+                      Limpiar caché
+                    </button>
+                  )}
+                  <button type="button" className="flux-link" onClick={() => run("stop", "stop")}>
+                    Cancelar
+                  </button>
+                </span>
               </div>
             )}
             {state?.loading === "search" || state?.loading === "catalog" ? (

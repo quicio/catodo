@@ -113,11 +113,11 @@ impl TorrentEngine {
         }
     }
 
-    async fn enforce_cache_limit(&self) {
+    async fn enforce_cache_limit(&self) -> Result<()> {
         let dir = self.cache_dir.read().await.clone();
         let limit = self.cache_max_bytes.load(Ordering::Relaxed);
         if limit == 0 {
-            return;
+            return Ok(());
         }
         let active_name = self
             .active
@@ -129,7 +129,7 @@ impl TorrentEngine {
         collect_files(&dir, &mut files);
         let mut total: u64 = files.iter().map(|file| file.len).sum();
         if total <= limit {
-            return;
+            return Ok(());
         }
         tracing::warn!(
             cache = %dir.display(),
@@ -160,6 +160,14 @@ impl TorrentEngine {
             }
         }
         let _ = tokio::fs::create_dir_all(&dir).await;
+        let mut remaining = Vec::new();
+        collect_files(&dir, &mut remaining);
+        let used: u64 = remaining.iter().map(|file| file.len).sum();
+        let reserve = (limit / 10).min(256 * 1024 * 1024);
+        if used + reserve > limit {
+            bail!("caché de Flux llena; liberá espacio o aumentá flux_cache_max_gb");
+        }
+        Ok(())
     }
 
     async fn session(&self) -> Result<Arc<Session>> {
@@ -213,7 +221,7 @@ impl TorrentEngine {
             bail!("el magnet debe empezar con magnet:?");
         }
         self.stop().await;
-        self.enforce_cache_limit().await;
+        self.enforce_cache_limit().await?;
         let session = self.session().await?;
         let requested = file_idx
             .map(|index| usize::try_from(index).map_err(|_| anyhow::anyhow!("fileIdx inválido")))
@@ -312,7 +320,7 @@ impl TorrentEngine {
             bail!("el archivo .torrent está vacío");
         }
         self.stop().await;
-        self.enforce_cache_limit().await;
+        self.enforce_cache_limit().await?;
         let session = self.session().await?;
         let requested = file_idx
             .map(|index| usize::try_from(index).map_err(|_| anyhow::anyhow!("fileIdx inválido")))
@@ -829,7 +837,7 @@ mod tests {
             .set_modified(old_time)
             .unwrap();
         engine.cache_max_bytes.store(5000, Ordering::Relaxed);
-        engine.enforce_cache_limit().await;
+        engine.enforce_cache_limit().await.unwrap();
         assert!(!old.exists());
         assert!(new.exists());
         assert!(cache.is_dir());
@@ -852,6 +860,37 @@ mod tests {
             TorrentEngine::new(std::env::temp_dir().join(format!("catodo-flux-empty-{unique}")));
         assert!(engine
             .activate_bytes(Vec::new(), None, "empty")
+            .await
+            .is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn rejects_torrent_without_video() {
+        use librqbit::spawn_utils::BlockingSpawner;
+        use librqbit::{create_torrent, CreateTorrentOptions};
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("catodo-flux-novideo-{unique}"));
+        std::fs::create_dir_all(&root).unwrap();
+        let file = root.join("readme.txt");
+        std::fs::write(&file, b"no video here").unwrap();
+        let torrent = create_torrent(
+            &file,
+            CreateTorrentOptions {
+                name: Some("readme.txt"),
+                trackers: Vec::new(),
+                piece_length: Some(16 * 1024),
+            },
+            &BlockingSpawner::new(1),
+        )
+        .await
+        .unwrap();
+        let bytes = torrent.as_bytes().unwrap();
+        let engine = TorrentEngine::new(root.join("leecher"));
+        assert!(engine
+            .activate_bytes(bytes.to_vec(), None, "novideo")
             .await
             .is_err());
     }

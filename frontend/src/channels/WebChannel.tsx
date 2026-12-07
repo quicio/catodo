@@ -19,6 +19,7 @@ export default function WebChannel({ channelId, active = true }: { channelId: st
   const { scale } = useUiScale();
   const [st, setSt] = useState<WebChannelState | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [scaleFallback, setScaleFallback] = useState(false);
   const webviewRef = useRef<HTMLElement>(null);
   const baseZoomRef = useRef(1);
 
@@ -57,7 +58,9 @@ export default function WebChannel({ channelId, active = true }: { channelId: st
         baseZoomRef.current = base;
         wv.setZoomFactor(base * scale);
       } catch {
-        // Un webview que todavía no tiene guest no acepta zoom.
+        // Un webview que todavía no tiene guest no acepta zoom; se avisa
+        // cuando el guest ya está listo y el sitio sigue rechazando la escala.
+        if (loaded) setScaleFallback(true);
       }
     };
     const onReady = () => {
@@ -78,6 +81,7 @@ export default function WebChannel({ channelId, active = true }: { channelId: st
       wv.setZoomFactor(baseZoomRef.current * scale);
     } catch {
       // El guest puede estar recargando.
+      setScaleFallback(true);
     }
   }, [scale, loaded]);
 
@@ -117,6 +121,11 @@ export default function WebChannel({ channelId, active = true }: { channelId: st
       {!loaded && (
         <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: "var(--text)", opacity: 0.6, zIndex: 1, pointerEvents: "none" }}>
           Cargando…
+        </div>
+      )}
+      {scaleFallback && (
+        <div className="webview-scale-fallback">
+          Este sitio no acepta la escala de UI; se mantiene el tamaño base.
         </div>
       )}
       <webview

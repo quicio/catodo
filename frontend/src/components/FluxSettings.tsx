@@ -89,13 +89,15 @@ export default function FluxSettings() {
   const [seedEnabled, setSeedEnabled] = useState(false);
   const [homeSettings, setHomeSettings] = useState<FluxHomeSettings | null>(null);
   const [catalogs, setCatalogs] = useState<FluxCatalogRef[]>([]);
+  const [cache, setCache] = useState<{ used_gb: number; max_gb: number } | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const [result, config, home] = await Promise.all([
+      const [result, config, home, fluxState] = await Promise.all([
         api.fluxSources(),
         api.config(),
         api.fluxHome(),
+        api.fluxState(),
       ]);
       setSources(result.sources);
       setCacheDir(String(config.flux_cache_dir ?? ""));
@@ -104,6 +106,7 @@ export default function FluxSettings() {
       setSeedEnabled(config.flux_seed_enabled === true);
       setHomeSettings(home.settings);
       setCatalogs(home.catalogs);
+      setCache(fluxState.cache ?? null);
       setError(null);
     } catch (cause) {
       setError(errorMessage(cause));
@@ -640,6 +643,19 @@ export default function FluxSettings() {
             onClick={saveLimits}
           >
             {busy === "limits" ? "Guardando…" : "Guardar límites"}
+          </button>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 10, fontSize: 11, color: "var(--text-dim)" }}>
+          <span>
+            CACHÉ USADA: {cache ? `${cache.used_gb.toFixed(1)} / ${cache.max_gb.toFixed(0)} GB` : "—"}
+          </span>
+          <button
+            type="button"
+            style={buttonStyle}
+            disabled={busy === "cache"}
+            onClick={() => run("cache", () => api.command("flux", "clear_cache"), "Caché limpiada.")}
+          >
+            {busy === "cache" ? "Limpiando…" : "Limpiar inactivos"}
           </button>
         </div>
       </div>
