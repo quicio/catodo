@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.22.0](https://github.com/quicio/catodo/compare/v0.21.0...v0.22.0) (2026-12-07)
+
+
+### Features
+
+* **flux:** spotlight rotativo con películas y series ([36583ae](https://github.com/quicio/catodo/commit/36583ae8883efc88ece160cbd3c27a46b217998c))
+
+
+### Bug Fixes
+
+* **flux:** buscar en todos los catálogos search-capable ([787ca9e](https://github.com/quicio/catodo/commit/787ca9e17f5f1628465b92851d277ffdd8e7de0f))
+* **flux:** corregir acento del play y volver con Escape ([d23af62](https://github.com/quicio/catodo/commit/d23af62f32b82300736c062e5c008b241592a83d))
+
 ## [0.21.0](https://github.com/quicio/catodo/compare/v0.20.0...v0.21.0) (2026-12-07)
 
 
