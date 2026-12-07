@@ -23,27 +23,28 @@
     "postinstall": "node node_modules/electron/install.js"
   },
   "dependencies": {
-    "@fontsource/ibm-plex-mono": "^5.3.0",
-    "@fontsource/inter": "^5.3.0",
-    "@fontsource/jetbrains-mono": "^5.3.0",
-    "@fontsource/nunito": "^5.3.0",
-    "@fontsource/orbitron": "^5.3.0",
-    "@fontsource/oswald": "^5.3.0",
-    "@fontsource/space-grotesk": "^5.3.0",
-    "@fontsource/vt323": "^5.3.0",
-    "lucide": "^1.28.0",
-    "lucide-react": "^1.28.0",
-    "morphicons": "^1.4.1",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-icons": "^5.7.0"
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@fontsource/inter": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
+    "@fontsource/orbitron": "^5.3.1",
+    "@fontsource/oswald": "^5.3.1",
+    "@fontsource/space-grotesk": "^5.3.1",
+    "@fontsource/vt323": "^5.3.1",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "https://github.com/castlabs/electron-releases/archive/refs/tags/v45.2.1+wvcus.tar.gz",
     "electron-builder": "^26.18.0",
+    "lucide": "^1.88.0",
+    "lucide-react": "^1.88.0",
+    "morphicons": "^2.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-icons": "^5.7.0",
     "typescript": "^5.6.3",
     "vite": "^5.4.10"
   },
@@ -62,7 +63,6 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
-      "!node_modules/**/*",
       "!**/*.map",
       "!**/node_modules/*/{CHANGELOG.md,README.md,readme.md,LICENSE,license,License,*.md}"
     ],
@@ -102,6 +102,13 @@
       "extendInfo": {
         "CFBundleDisplayName": "Cátodo"
       }
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "quicio",
+        "repo": "catodo"
+      }
+    ]
   }
 }

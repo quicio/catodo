@@ -51,5 +51,11 @@ cp "${appimages[0]}" "$APPIMAGE_OUT"
 cp "${debs[0]}" "$DEB_OUT"
 chmod +x "$APPIMAGE_OUT"
 
+# electron-updater consulta este manifiesto para actualizar el AppImage.
+UPDATE_YML="$ROOT/frontend/release/latest-linux.yml"
+if [ -f "$UPDATE_YML" ]; then
+    cp "$UPDATE_YML" "$ROOT/release/latest-linux.yml"
+fi
+
 echo "==> Listo:"
-ls -lh "$APPIMAGE_OUT" "$DEB_OUT"
+ls -lh "$APPIMAGE_OUT" "$DEB_OUT" ${UPDATE_YML:+"$ROOT/release/latest-linux.yml"}

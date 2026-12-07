@@ -25,10 +25,11 @@ PC. Para otra PC/phone ya existe `/remote` (PWA con pairing/QR).
    `add-system-tray-client` se archiva como reemplazado.
 3. Para controlar desde otra PC o un teléfono se usa `/remote`; no se distribuye
    un cliente nativo separado.
-4. El auto-update se hará sobre la app Electron (una sola versión, un solo
-   updater). Requiere generar metadata de actualización (`latest-linux.yml` /
-   `latest-mac.yml`), subirla al release y, en macOS, firmar/notarizar antes de
-   que el updater pueda validar el paquete.
+4. El auto-update se hace sobre la app Electron (una sola versión, un solo
+   updater) con `electron-updater`. El release de Linux publica
+   `latest-linux.yml` junto al AppImage; el updater verifica el SHA-512 y deja
+   **“Reiniciar para actualizar”** en el tray. macOS queda deshabilitado hasta
+   firmar/notarizar.
 
 ## Consecuencias
 

@@ -40,7 +40,7 @@ El sitio vive en `site/` y se publica con GitHub Pages desde `main`.
 - **YouTube** — YouTube TV en un webview (plugin bundled, user-agent Android TV).
 - **Arcade** — Biblioteca local con player libretro embebido y marcos CRT.
 - **IPTV** — TV en vivo por M3U/M3U8 con zapping. La lista se carga desde Ajustes → IPTV, subiendo un archivo o indicando una URL/ruta. Al abrir el canal se verifican los streams y los caídos se ocultan del listado y del zapping (toggle `CAÍDOS` para verlos).
-- **Flux** — Canal nativo de discovery y streaming P2P. El inicio funciona como plataforma de streaming: spotlight rotativo con películas/series de todas las filas, fila de **Últimos vistos** y filas horizontales de catálogos configurables; la grilla completa de catálogos queda en una vista aparte. Administra **Fuentes** (addons compatibles con el protocolo de Stremio) desde Ajustes → Cátodo Flux, valida manifests, explora catálogos paginados/búsqueda con filtros y resultados agrupados por addon, fichas/episodios, agrega streams de todas las fuentes habilitadas y reproduce fuentes directas HTTP, HLS o torrents (addon o magnet manual) con handles opacos, `Range`, progreso/reanudación, selector de audio/subtítulos, skins de Cátodo y métricas de peers/velocidad. Al terminar un episodio de serie muestra una cuenta regresiva y continúa automáticamente con el siguiente, conservando el idioma del subtítulo. **H.264 y AV1 se copian sin transcodificar**; H.265 usa NVENC/NVDEC cuando está disponible (`transcode_encoder`). No es un plugin web. Cátodo no incluye addons, catálogos ni indexadores: el usuario aporta sus propias fuentes.
+- **Flux** — Canal nativo de discovery y streaming P2P. El inicio funciona como plataforma de streaming: spotlight rotativo con películas/series de todas las filas, fila de **Últimos vistos** y filas horizontales de catálogos configurables; la grilla completa de catálogos queda en una vista aparte. Administra **Fuentes** (addons compatibles con el protocolo de Stremio) desde Ajustes → Cátodo Flux, valida manifests, explora catálogos paginados/búsqueda con filtros y resultados agrupados por addon, fichas/episodios, agrega streams de todas las fuentes habilitadas y reproduce fuentes directas HTTP, HLS o torrents (addon o magnet manual) con handles opacos, `Range`, progreso/reanudación, selector de audio/subtítulos, skins de Cátodo y métricas de peers/velocidad. Al terminar un episodio de serie muestra una cuenta regresiva y continúa automáticamente con el siguiente, conservando el idioma del subtítulo. **H.264 y AV1 se copian sin transcodificar**; H.265 usa NVENC/NVDEC cuando `transcode_encoder=auto` lo detecta. No es un plugin web. Cátodo no incluye addons, catálogos ni indexadores: el usuario aporta sus propias fuentes.
 - **Screen Cast** — Recibe una sesión de proyección desde el remote.
 - **Canales de emisión** — Bibliotecas locales configurables (series/temporadas o videos planos), creadas desde Ajustes → Bibliotecas. No hay un canal Anime implícito.
 - **TV, Crunchyroll, Max y proveedores** — Plugins del catálogo; se instalan desde Ajustes → Canales.
@@ -156,6 +156,14 @@ cargo test --workspace
 
 Detalles de empaquetado, permisos TCC y limitaciones de macOS: ver
 [macOS (Apple Silicon)](#macos-apple-silicon).
+
+## Actualizaciones
+
+- **AppImage Linux**: se actualiza sola con `electron-updater`. Al detectar una
+  release nueva descarga el AppImage, verifica el SHA-512 del manifiesto y deja
+  en el tray **“Reiniciar para actualizar”**.
+- **.deb/.rpm**: se actualizan con el gestor de paquetes; no usan el updater.
+- **macOS**: el updater queda deshabilitado hasta firmar y notarizar la app.
 
 ## macOS (Apple Silicon)
 

@@ -153,10 +153,12 @@ specs.
   decodificador Dolby y Disney+ fallaba con error 83 al elegir E-AC3; así usa
   AAC. Sitios que sólo ofrezcan Dolby quedan sin audio.
 
-Los releases hasta `v0.20.0` están publicados con artefactos macOS (versionado +
+Los releases hasta `v0.22.1` están publicados con artefactos macOS (versionado +
 alias estable `Catodo-mac-arm64.zip`), Linux (AppImage, deb, rpm,
-`pkg.tar.zst`, source tarball) y `SHA256SUMS`. `brew install --cask
-quicio/tap/catodo` se verificó en macOS arm64. Los artefactos incluyen Electron
+`pkg.tar.zst`, source tarball) y `SHA256SUMS`. El AppImage publica además
+`latest-linux.yml` y se autoactualiza con `electron-updater`; `.deb`/`.rpm` van
+por el gestor de paquetes y macOS queda pendiente de firma/notarización.
+`brew install --cask quicio/tap/catodo` se verificó en macOS arm64. Los artefactos incluyen Electron
 ECS con Widevine (ADR-0007). Con `RELEASE_PAT`, release-please crea un Release
 **draft** + tag y el push del tag dispara `release.yml`; los assets se suben al
 draft y recién ahí se publica (ADR-0013), sin ventanas de release vacío.

@@ -121,6 +121,7 @@ jobs:
           version="${VERSION#v}"
           expected=(
             "Catodo-${version}-linux-x86_64.AppImage"
+            "latest-linux.yml"
             "Catodo-${version}-linux-amd64.deb"
             "catodo-${version}-1.x86_64.rpm"
             "catodo-${version}-1-x86_64.pkg.tar.zst"
@@ -148,7 +149,7 @@ jobs:
           set -euo pipefail
           # Sólo archivos: `release/` también contiene el bundle backend-rust/.
           shopt -s nullglob
-          assets=(release/*.zip release/*.AppImage release/*.deb release/*.rpm release/*.pkg.tar.zst release/*.tar.gz release/SHA256SUMS release/SHA256SUMS.txt)
+          assets=(release/*.zip release/*.AppImage release/*.deb release/*.rpm release/*.pkg.tar.zst release/*.tar.gz release/latest-linux.yml release/*.blockmap release/SHA256SUMS release/SHA256SUMS.txt)
           latest=()
           case "$RELEASE_TAG" in
             *-*) ;;

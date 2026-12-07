@@ -177,6 +177,8 @@ let trayPlaying = false;
 let trayModes = [];
 let traySignature = "";
 let trayPollTimer = null;
+let autoUpdater = null;
+let updateReady = null;
 
 function trayTemplate() {
   const hasChannel = Boolean(trayChannel);
@@ -239,6 +241,14 @@ function trayTemplate() {
           .catch((error) => trayLogError("remote", error));
       },
     },
+    ...(updateReady
+      ? [
+          {
+            label: `Reiniciar para actualizar a ${updateReady.version}`,
+            click: () => autoUpdater?.quitAndInstall(),
+          },
+        ]
+      : []),
     { type: "separator" },
     {
       label: "Salir de Cátodo",
@@ -306,6 +316,37 @@ function startTrayPolling() {
   if (trayPollTimer) return;
   refreshTray();
   trayPollTimer = setInterval(refreshTray, 2000);
+}
+
+function setupAutoUpdater() {
+  if (!app.isPackaged || process.platform !== "linux" || !process.env.APPIMAGE) {
+    return;
+  }
+  try {
+    const updater = require("electron-updater").autoUpdater;
+    autoUpdater = updater;
+    updater.autoDownload = true;
+    updater.autoInstallOnAppQuit = true;
+    updater.on("update-downloaded", (info) => {
+      updateReady = info;
+      updateTrayMenu(true);
+      try {
+        fs.appendFileSync(
+          "/tmp/catodo-dev.log",
+          `\n[UPDATE] descargada ${info && info.version}\n`,
+        );
+      } catch {
+        /* best effort */
+      }
+    });
+    updater.on("error", (error) => trayLogError("update", error));
+    updater.checkForUpdates().catch((error) => trayLogError("update", error));
+    setInterval(() => {
+      updater.checkForUpdates().catch(() => {});
+    }, 6 * 60 * 60 * 1000);
+  } catch (error) {
+    trayLogError("update-init", error);
+  }
 }
 
 function createTray() {
@@ -1171,6 +1212,7 @@ app.whenReady().then(async () => {
   }
   createWindow();
   createTray();
+  setupAutoUpdater();
   registerWindowShortcut();
   app.on("activate", () => showWindow());
 });

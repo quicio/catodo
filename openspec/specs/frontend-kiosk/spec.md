@@ -63,6 +63,20 @@ existing window, not start another instance.
 - **WHEN** the operator chooses `Salir de Cátodo`
 - **THEN** the same quit confirmation and backend shutdown as the in-app action run.
 
+### Requirement: Actualización automática
+
+El AppImage Linux SHALL consultar el manifiesto `latest-linux.yml` de la última release, descargar la actualización cuando la versión sea mayor y ofrecer **“Reiniciar para actualizar”** en el tray. La instalación `.deb`/`.rpm` SHALL actualizarse por el gestor de paquetes y macOS queda deshabilitado hasta que la app esté firmada/notarizada.
+
+#### Scenario: Hay una versión nueva
+
+- **WHEN** el AppImage arranca empaquetado y la release publicada tiene una versión más nueva con `latest-linux.yml`
+- **THEN** electron-updater descarga y verifica el AppImage, y el tray muestra la opción de reiniciar para aplicarla
+
+#### Scenario: Sin conexión o sin manifiesto
+
+- **WHEN** no hay red o la release no tiene `latest-linux.yml`
+- **THEN** la app sigue funcionando y el error queda en el log sin molestar al operador
+
 ### Requirement: Back navigation
 
 Escape SHALL first offer the active channel a chance to go back one step (cerrar overlays, player → ficha, catálogo → inicio, juego → sistemas) and only go to Home when the channel is already at its root. Gamepad B/Start/Select SHALL use the same path.
