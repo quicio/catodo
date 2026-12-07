@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.21.0](https://github.com/quicio/catodo/compare/v0.20.0...v0.21.0) (2026-12-07)
+
+
+### Features
+
+* **arcade:** detectar emuladores ausentes y actualizaciones de RPCS3 ([41f6427](https://github.com/quicio/catodo/commit/41f64279591e1e44cdda33b1f94ed4e49f4efd03))
+* **flux:** reproducir automáticamente el siguiente episodio ([ea4b91b](https://github.com/quicio/catodo/commit/ea4b91b61649660d4404ca6907932ac6319c1ee4))
+* **flux:** usar el logo nuevo en header y onboarding ([8c5b0dd](https://github.com/quicio/catodo/commit/8c5b0dd3c8404834315b72afdf4d78811ab79a0f))
+* **tray:** integrar el cliente Tauri al pipeline de release ([0405316](https://github.com/quicio/catodo/commit/04053167fe9c63a92dd18c9d46ce894dff9143c9))
+
+
+### Bug Fixes
+
+* **arcade:** diagnosticar memlock de RPCS3 y fallos de emuladores externos ([fc1160e](https://github.com/quicio/catodo/commit/fc1160e9327f4797b64156f61f88331e75f6f603))
+* **arcade:** lanzar PS3 con RPCS3 y detectar carpetas PS3_GAME ([da0d29d](https://github.com/quicio/catodo/commit/da0d29d553d5a99629a677ee35bdf76df9a167d1))
+* **flux:** conservar el subtítulo elegido al reproducir ([f380818](https://github.com/quicio/catodo/commit/f3808189e7935f12cf06dc3674670ae253f226db))
+* **flux:** sanear fuentes largas y agrupar episodios por temporada ([1a77136](https://github.com/quicio/catodo/commit/1a77136351e83dccecdea890c7766a9ffd28321d))
+
 ## [0.20.0](https://github.com/quicio/catodo/compare/v0.19.0...v0.20.0) (2026-12-01)
 
 
