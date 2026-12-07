@@ -121,6 +121,30 @@ Flux SHALL reuse the existing media player chrome for play/pause, seek, volume, 
 - **WHEN** the operator leaves playback
 - **THEN** Flux stops the active stream or torrent and returns to the source list, preserving the selected meta.
 
+### Requirement: Auto-play next episode
+
+Cuando termina un episodio de una serie, Flux SHALL avanzar automáticamente al siguiente episodio (misma temporada o la siguiente) y reproducirlo usando la misma fuente/addon cuando tenga un stream reproducible. Si no hay siguiente episodio, SHALL mantener el comportamiento de volver a la ficha; si no hay fuentes, SHALL mostrar el error sin quedar colgado.
+
+#### Scenario: Fin de episodio
+
+- **WHEN** termina el episodio actual y existe el siguiente en la misma temporada
+- **THEN** Flux selecciona ese episodio, elige un stream del mismo addon (o el primero reproducible) y empieza a reproducirlo
+
+#### Scenario: Fin de temporada
+
+- **WHEN** termina el último episodio de una temporada y existe otra temporada
+- **THEN** Flux continúa con el primer episodio de la temporada siguiente
+
+#### Scenario: Último episodio o película
+
+- **WHEN** no hay un episodio siguiente o el título no es una serie
+- **THEN** no se auto-reproduce nada y se vuelve a la ficha
+
+#### Scenario: Sin fuentes para el siguiente
+
+- **WHEN** el siguiente episodio existe pero ninguna fuente es reproducible
+- **THEN** Flux se queda en la ficha del episodio y muestra el error
+
 ### Requirement: Streaming Home
 
 Flux SHALL present its Home as a streaming surface with a spotlight, a recently

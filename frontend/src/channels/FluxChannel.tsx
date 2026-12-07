@@ -81,6 +81,41 @@ function episodeYear(video: FluxVideo): string | null {
   return match ? match[1] : null;
 }
 
+function nextEpisode(videos: FluxVideo[], currentId: string | null): FluxVideo | null {
+  if (!currentId) return null;
+  const index = videos.findIndex((video) => video.id === currentId);
+  if (index < 0) return null;
+  const current = videos[index];
+  if (current.season === undefined || current.episode === undefined) {
+    return index + 1 < videos.length ? videos[index + 1] : null;
+  }
+  const sameSeason = videos
+    .filter(
+      (video) =>
+        video.season === current.season &&
+        video.episode !== undefined &&
+        video.episode > current.episode!,
+    )
+    .sort((a, b) => a.episode! - b.episode!)[0];
+  if (sameSeason) return sameSeason;
+  return (
+    videos
+      .filter(
+        (video) =>
+          video.season !== undefined &&
+          video.episode !== undefined &&
+          video.season > current.season!,
+      )
+      .sort((a, b) => a.season! - b.season! || a.episode! - b.episode!)[0] ?? null
+  );
+}
+
+function isPlayable(stream: FluxStream): boolean {
+  return (
+    stream.kind === "direct" || stream.kind === "hls" || stream.kind === "torrent"
+  );
+}
+
 function kindLabel(kind: FluxStream["kind"]): string {
   if (kind === "direct") return "HTTP";
   if (kind === "hls") return "HLS";
@@ -109,12 +144,14 @@ function Player({
   onRetry,
   onAudio,
   onSubtitle,
+  onEnded,
 }: {
   state: FluxState;
   onStop: () => void;
   onRetry: () => void;
   onAudio: (index: number | null) => void;
   onSubtitle: (index: number | null) => void;
+  onEnded: () => void;
 }) {
   const [failed, setFailed] = useState(false);
   const [tracks, setTracks] = useState<FluxTracks | null>(null);
@@ -389,7 +426,7 @@ function Player({
         onPlaying={() => setBuffering(false)}
         onCanPlay={() => setBuffering(false)}
         onEnded={(event) => {
-          saveProgress(event.currentTarget, true).finally(onStop);
+          saveProgress(event.currentTarget, true).finally(onEnded);
         }}
         onError={() => setFailed(true)}
       >
@@ -973,6 +1010,7 @@ export default function FluxChannel() {
   const [homeLoading, setHomeLoading] = useState(false);
   const [homeRevision, setHomeRevision] = useState(0);
   const homeRequested = useRef(false);
+  const lastAddonRef = useRef<string | null>(null);
 
   const load = async () => {
     try {
@@ -1115,7 +1153,40 @@ export default function FluxChannel() {
       setError("Fuente no soportada.");
       return;
     }
+    lastAddonRef.current = stream.addon_id;
     run(`stream-${index}`, "select_stream", { index });
+  };
+
+  const playNext = async (next: FluxVideo) => {
+    if (!state?.meta) return;
+    setBusy("next");
+    setError(null);
+    try {
+      await api.command("flux", "select_video", {
+        source_id: state.meta.addon_id,
+        type: state.meta.type,
+        id: next.id,
+      });
+      const nextState = await api.fluxState();
+      const playable = nextState.streams.filter(isPlayable);
+      if (playable.length === 0) {
+        setState(nextState);
+        setError("No hay fuentes para el siguiente episodio.");
+        return;
+      }
+      const preferred = lastAddonRef.current
+        ? playable.find((stream) => stream.addon_id === lastAddonRef.current)
+        : undefined;
+      const stream = preferred ?? playable[0];
+      const index = nextState.streams.indexOf(stream);
+      await api.command("flux", "select_stream", { index });
+      await load();
+    } catch (cause) {
+      setError(errorMessage(cause));
+      await load();
+    } finally {
+      setBusy(null);
+    }
   };
 
   const playMagnet = () => {
@@ -1130,6 +1201,10 @@ export default function FluxChannel() {
     run(`subtitle-${index}`, "select_subtitle", { index });
 
   if (state?.stage === "playing" && state.playback) {
+    const next =
+      state.meta?.type === "series"
+        ? nextEpisode(state.meta.videos, state.selected_video)
+        : null;
     return (
       <Player
         key={state.playback.handle}
@@ -1138,6 +1213,10 @@ export default function FluxChannel() {
         onRetry={() => run("retry", "retry")}
         onAudio={(index) => run(`audio-${index ?? "orig"}`, "select_audio", { index })}
         onSubtitle={(index) => run(`subtitle-${index ?? "off"}`, "select_subtitle", { index })}
+        onEnded={() => {
+          if (next) playNext(next);
+          else run("stop", "stop");
+        }}
       />
     );
   }

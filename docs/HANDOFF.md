@@ -110,11 +110,12 @@ Quedan abiertos `arcade-libretro-host`, `m1-release-and-rust-foundation`,
   `flux_cache_dir`/`flux_cache_max_gb`/`flux_max_peers`/`flux_seed_enabled` son
   local-only. Media y Flux comparten `PlayerPanel`, skins y formatos; el
   subtítulo elegido sobrevive al empezar la reproducción y los `.srt` en
-  UTF-16/Latin-1 se convierten a WebVTT. Los helpers de ffmpeg viven en
-  `ffmpeg.rs` (no en `iptv.rs`); H.264 y AV1 se copian sin transcodificar y el
-  resto usa libx264. Medición: 12 s de AV1 copiado consumen ~0,6 s de CPU vs
-  ~17 s con libx264. `.torrent` upload, LRU de caché y paridad completa de
-  eventos quedan para la próxima etapa.
+  UTF-16/Latin-1 se convierten a WebVTT. Al terminar un episodio de serie,
+  Flux pasa solo al siguiente (misma temporada o la siguiente) usando el mismo
+  addon. Los helpers de ffmpeg viven en `ffmpeg.rs` (no en `iptv.rs`); H.264 y
+  AV1 se copian sin transcodificar y el resto usa libx264. Medición: 12 s de
+  AV1 copiado consumen ~0,6 s de CPU vs ~17 s con libx264. `.torrent` upload,
+  LRU de caché y paridad completa de eventos quedan para la próxima etapa.
 - Atajos: `Tab` menú vertical, `Alt+C` + número para salto
   arbitrario, `Shift+C` abre Ajustes como drawer sobre cualquier canal sin
   desmontarlo (los webviews lo reenvían si el foco no está en un input), y
