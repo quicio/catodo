@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.1](https://github.com/quicio/catodo/compare/v0.26.0...v0.26.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **flux:** corregir seek de torrents y fallback de NVENC ([ece1d78](https://github.com/quicio/catodo/commit/ece1d78e6afd6290956941bfb90271daa4a10acd))
+
 ## [0.26.0](https://github.com/quicio/catodo/compare/v0.25.1...v0.26.0) (2026-12-07)
 
 
