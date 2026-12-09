@@ -784,7 +784,8 @@ fn base_url(manifest_url: &Url) -> String {
     let mut base = manifest_url.clone();
     let path = manifest_url.path().trim_end_matches("/manifest.json");
     base.set_path(if path.is_empty() { "/" } else { path });
-    base.set_query(None);
+    // El query puede llevar la configuración del addon (tokens, proveedores);
+    // los recursos se piden contra esa misma base.
     base.to_string().trim_end_matches('/').to_string()
 }
 
@@ -907,6 +908,16 @@ mod tests {
                 .unwrap()
                 .as_str(),
             "https://example.com/addon/manifest.json"
+        );
+        assert_eq!(
+            normalize_manifest_url("https://example.com/addon?token=x")
+                .unwrap()
+                .as_str(),
+            "https://example.com/addon/manifest.json?token=x"
+        );
+        assert_eq!(
+            base_url(&normalize_manifest_url("https://example.com/addon?token=x").unwrap()),
+            "https://example.com/addon?token=x"
         );
         assert!(normalize_manifest_url("ftp://example.com").is_err());
         assert!(normalize_manifest_url("/relative").is_err());
