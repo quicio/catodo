@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.3](https://github.com/quicio/catodo/compare/v0.26.2...v0.26.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **flux:** alinear subtítulos embebidos con el seek remux ([051c365](https://github.com/quicio/catodo/commit/051c365215fb0f30df8fb87b264255b27afa525d))
+
 ## [0.26.2](https://github.com/quicio/catodo/compare/v0.26.1...v0.26.2) (2026-12-09)
 
 
