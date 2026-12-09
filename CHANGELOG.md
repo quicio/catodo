@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.2](https://github.com/quicio/catodo/compare/v0.26.1...v0.26.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **flux:** conservar query de configuración en la base del addon ([08cd815](https://github.com/quicio/catodo/commit/08cd815c4f166edf55eb772925c9cc61d06473ff))
+
 ## [0.26.1](https://github.com/quicio/catodo/compare/v0.26.0...v0.26.1) (2026-12-09)
 
 
