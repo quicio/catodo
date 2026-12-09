@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.4](https://github.com/quicio/catodo/compare/v0.26.3...v0.26.4) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ffmpeg:** aceptar HEVC 10-bit en NVENC ([64de443](https://github.com/quicio/catodo/commit/64de4434ce3e114f5b68366accab46c21255e7da))
+
 ## [0.26.3](https://github.com/quicio/catodo/compare/v0.26.2...v0.26.3) (2026-12-09)
 
 
