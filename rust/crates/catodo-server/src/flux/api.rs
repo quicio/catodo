@@ -682,6 +682,11 @@ pub async fn embedded_subtitle(
     let Some(handle) = state.flux.resolve_stream_handle(token).await else {
         return error_response(StatusCode::NOT_FOUND, "handle inválido o expirado");
     };
+    let start = query
+        .get("start")
+        .and_then(|value| value.parse::<f64>().ok())
+        .unwrap_or(0.0)
+        .max(0.0);
     let source = match handle.kind.as_str() {
         "direct" | "hls" => handle.url.clone(),
         "torrent" => {
@@ -698,6 +703,9 @@ pub async fn embedded_subtitle(
     let ffmpeg = crate::ffmpeg::resolve_binary("ffmpeg");
     let mut command = Command::new(ffmpeg);
     command.args(["-v", "error"]);
+    if start > 0.0 {
+        command.args(["-ss", &format!("{start:.3}")]);
+    }
     if !handle.headers.is_empty() {
         let block = handle
             .headers
@@ -720,7 +728,7 @@ pub async fn embedded_subtitle(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    let output = match tokio::time::timeout(Duration::from_secs(20), command.output()).await {
+    let output = match tokio::time::timeout(Duration::from_secs(60), command.output()).await {
         Ok(Ok(output)) => output,
         Ok(Err(error)) => {
             return error_response(

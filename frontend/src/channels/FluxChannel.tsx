@@ -265,7 +265,7 @@ function Player({
       key: `embedded-${subtitle.index}`,
       src: `/api/channels/flux/embedded-subtitle?handle=${encodeURIComponent(
         playback.handle
-      )}&index=${subtitle.index}`,
+      )}&index=${subtitle.index}&start=${startAt.toFixed(3)}`,
       label:
         [subtitle.language?.toUpperCase(), subtitle.title].filter(Boolean).join(" · ") ||
         "Subtítulo",

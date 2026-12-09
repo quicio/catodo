@@ -157,7 +157,9 @@ archivaron el 2026-12-07 con sus specs sincronizadas.
   caché y publica `cache` en el estado/eventos; el motor protege el torrent
   activo al evictar. El remux de torrents pide el raw desde byte 0 y deja el
   seek a `ffmpeg -ss` (arregla el “Unexpected offset” de Torrentio), y `auto`
-  prueba un frame real antes de elegir NVENC; sin GPU cae a libx264. Validado con la playlist pública `iptv-org` (11.608
+  prueba un frame real antes de elegir NVENC; sin GPU cae a libx264. Los
+  subtítulos embebidos de torrents remuxeado reciben el `start` del player y
+  ffmpeg los extrae con `-ss`, por lo que los cues quedan alineados al seek. Validado con la playlist pública `iptv-org` (11.608
   canales, 191 grupos) y con Widevine `com.widevine.alpha` disponible en el
   AppImage 0.24.1. Siguen bloqueadas las validaciones que dependen de macOS
   firmado, cuenta DRM, VM Linux limpia y playlist real de un proveedor.

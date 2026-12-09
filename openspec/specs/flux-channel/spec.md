@@ -132,6 +132,11 @@ Flux SHALL reuse the existing media player chrome for play/pause, seek, volume, 
 - **WHEN** the operator seeks in a transcoded or remuxed stream
 - **THEN** the progress bar uses the container duration reported by ffprobe instead of the `<video>` duration (which is `Infinity` for piped fMP4), and seeking restarts the remux at the requested position.
 
+#### Scenario: Subtítulos embebidos después de un seek
+
+- **WHEN** el operador elige un subtítulo embebido en un stream remuxeado que empieza en una posición no cero
+- **THEN** el endpoint de subtítulos recibe `start`, ffmpeg hace `-ss` sobre el stream raw y los timestamps del WebVTT quedan relativos al inicio de la reproducción.
+
 #### Scenario: Transcode H.265 por GPU
 
 - **WHEN** el stream es H.265 y `transcode_encoder=auto` detecta NVENC
