@@ -147,6 +147,11 @@ Flux SHALL reuse the existing media player chrome for play/pause, seek, volume, 
 - **WHEN** ffmpeg lista `h264_nvenc` pero no hay una GPU/sesión utilizable
 - **THEN** la detección prueba un frame real, descarta NVENC y usa libx264 sin devolver un stream vacío.
 
+#### Scenario: HEVC 10-bit con NVENC
+
+- **WHEN** la fuente es HEVC 10-bit y NVENC está disponible
+- **THEN** el decoder NVDEC entrega frames a memoria y `h264_nvenc` recibe `yuv420p`, sin `hwaccel_output_format=cuda` que rechaza el encoder de 8 bits.
+
 #### Scenario: Select addon subtitle
 
 - **WHEN** the operator selects a subtitle returned by an addon

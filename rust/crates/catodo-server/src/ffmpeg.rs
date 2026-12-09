@@ -237,20 +237,26 @@ pub(crate) fn ffmpeg_args(
     if matches!(codecs.video.as_deref(), Some("h264" | "av1")) {
         args.extend(["-c:v", "copy"].map(str::to_string));
     } else if nvenc_enabled(encoder) {
-        args.extend(["-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ll"].map(str::to_string));
-        // HEVC/VP9 se pueden decodificar en la GPU; el resto se decodifica en
-        // CPU y sólo se acelera el encode.
+        args.extend(
+            [
+                "-c:v",
+                "h264_nvenc",
+                "-preset",
+                "p1",
+                "-tune",
+                "ll",
+                // h264_nvenc sólo acepta 8 bits; el HEVC 10-bit se convierte
+                // antes del encoder.
+                "-pix_fmt",
+                "yuv420p",
+            ]
+            .map(str::to_string),
+        );
+        // HEVC/VP9 se decodifican con NVDEC; sin `hwaccel_output_format` el
+        // frame se copia a memoria del sistema para que h264_nvenc lo acepte.
         if matches!(codecs.video.as_deref(), Some("hevc" | "vp9")) {
             if let Some(index) = args.iter().position(|arg| arg == "-i") {
-                args.splice(
-                    index..index,
-                    [
-                        "-hwaccel".to_string(),
-                        "cuda".to_string(),
-                        "-hwaccel_output_format".to_string(),
-                        "cuda".to_string(),
-                    ],
-                );
+                args.splice(index..index, ["-hwaccel".to_string(), "cuda".to_string()]);
             }
         }
     } else {
