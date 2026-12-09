@@ -137,6 +137,11 @@ Flux SHALL reuse the existing media player chrome for play/pause, seek, volume, 
 - **WHEN** el stream es H.265 y `transcode_encoder=auto` detecta NVENC
 - **THEN** Flux decodifica con NVDEC y codifica con NVENC; si no está disponible, cae a libx264 en CPU
 
+#### Scenario: NVENC compilado sin device
+
+- **WHEN** ffmpeg lista `h264_nvenc` pero no hay una GPU/sesión utilizable
+- **THEN** la detección prueba un frame real, descarta NVENC y usa libx264 sin devolver un stream vacío.
+
 #### Scenario: Select addon subtitle
 
 - **WHEN** the operator selects a subtitle returned by an addon

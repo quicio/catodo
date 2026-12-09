@@ -82,6 +82,11 @@ The stream endpoint SHALL support forward and backward seeks by re-prioritizing 
 - **WHEN** the player requests `Range: bytes=...` for a native container
 - **THEN** the response is `206` with the matching `Content-Range` and bytes.
 
+#### Scenario: Remux seek offset
+
+- **WHEN** ffmpeg remuxes a torrent starting at a non-zero playback position
+- **THEN** the raw torrent URL is requested from byte 0 and ffmpeg applies the position with `-ss`, so the HTTP range and the requested offset do not overlap.
+
 ### Requirement: Torrent metrics
 
 The engine SHALL expose per-torrent peers, download and upload rates, downloaded bytes, progress, ETA or health, and buffer state. Updates SHALL be throttled and published as events.

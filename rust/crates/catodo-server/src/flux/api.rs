@@ -278,9 +278,10 @@ pub async fn stream(
             else {
                 return error_response(StatusCode::INTERNAL_SERVER_ERROR, "falta Host");
             };
-            let raw_url = format!(
-                "http://{host}/api/channels/flux/stream?handle={token}&raw=1&start={start:.3}"
-            );
+            // El offset de reproducción es en segundos y lo aplica ffmpeg con
+            // `-ss`; el endpoint raw siempre se pide desde el byte 0 y recibe
+            // los Range del propio ffmpeg.
+            let raw_url = format!("http://{host}/api/channels/flux/stream?handle={token}&raw=1");
             let native = ensure_native(
                 &state,
                 token,

@@ -12,13 +12,37 @@ use tokio::process::Command;
 pub(crate) fn nvenc_available() -> bool {
     static AVAILABLE: OnceLock<bool> = OnceLock::new();
     *AVAILABLE.get_or_init(|| {
-        match std::process::Command::new(resolve_binary("ffmpeg"))
+        // Tener el encoder compilado no garantiza una GPU/device utilizable.
+        // Probamos un frame real para no elegir NVENC en equipos sin sesión.
+        let ffmpeg = resolve_binary("ffmpeg");
+        let encoders = std::process::Command::new(&ffmpeg)
             .args(["-hide_banner", "-encoders"])
             .output()
-        {
-            Ok(output) => String::from_utf8_lossy(&output.stdout).contains("h264_nvenc"),
-            Err(_) => false,
+            .map(|output| String::from_utf8_lossy(&output.stdout).contains("h264_nvenc"))
+            .unwrap_or(false);
+        if !encoders {
+            return false;
         }
+        std::process::Command::new(ffmpeg)
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=c=black:s=320x240:r=1:d=0.1",
+                "-frames:v",
+                "1",
+                "-c:v",
+                "h264_nvenc",
+                "-f",
+                "null",
+                "-",
+            ])
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false)
     })
 }
 

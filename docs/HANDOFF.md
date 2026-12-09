@@ -155,7 +155,9 @@ archivaron el 2026-12-07 con sus specs sincronizadas.
   `workAreaSize`/`scaleFactor` y viewport para diagnosticar Wayland.
   Flux acepta `.torrent` por `POST /api/flux/torrent`, muestra uso/limpieza de
   caché y publica `cache` en el estado/eventos; el motor protege el torrent
-  activo al evictar. Validado con la playlist pública `iptv-org` (11.608
+  activo al evictar. El remux de torrents pide el raw desde byte 0 y deja el
+  seek a `ffmpeg -ss` (arregla el “Unexpected offset” de Torrentio), y `auto`
+  prueba un frame real antes de elegir NVENC; sin GPU cae a libx264. Validado con la playlist pública `iptv-org` (11.608
   canales, 191 grupos) y con Widevine `com.widevine.alpha` disponible en el
   AppImage 0.24.1. Siguen bloqueadas las validaciones que dependen de macOS
   firmado, cuenta DRM, VM Linux limpia y playlist real de un proveedor.
