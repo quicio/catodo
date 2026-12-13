@@ -107,6 +107,11 @@ Cada canal de emisión SHALL escanear recursivamente su carpeta, exponer los vid
 - **WHEN** el reproductor pide un rango de bytes
 - **THEN** el endpoint responde 206/416 con los headers correctos
 
+#### Scenario: Audio y vídeo sincronizados al remuxear
+
+- **WHEN** el canal remuxea un `.mkv`/`.avi`/`.mov` a MP4
+- **THEN** el primer GOP se entrega completo y el audio queda alineado con el vídeo (sin `-fflags nobuffer`)
+
 ### Requirement: Progreso por canal
 
 Cada canal de emisión SHALL guardar el progreso por video y exponer `position_seconds` y `watched` en sus episodios.

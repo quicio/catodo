@@ -132,6 +132,11 @@ Flux SHALL reuse the existing media player chrome for play/pause, seek, volume, 
 - **WHEN** the operator seeks in a transcoded or remuxed stream
 - **THEN** the progress bar uses the container duration reported by ffprobe instead of the `<video>` duration (which is `Infinity` for piped fMP4), and seeking restarts the remux at the requested position.
 
+#### Scenario: Audio y vídeo sincronizados en remux
+
+- **WHEN** Flux remuxea un stream con GOP (copia el vídeo H.264/AV1 y recodifica el audio)
+- **THEN** el primer fragmento entrega todos los frames del primer GOP y el audio queda alineado con el vídeo; el remux no usa `-fflags nobuffer` porque descarta esos frames y adelanta el audio (~1 GOP).
+
 #### Scenario: Subtítulos embebidos después de un seek
 
 - **WHEN** el operador elige un subtítulo embebido en un stream remuxeado que empieza en una posición no cero

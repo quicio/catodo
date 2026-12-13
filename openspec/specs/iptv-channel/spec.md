@@ -59,6 +59,10 @@ El sistema SHALL reproducir el canal seleccionado a través de un proxy ffmpeg e
 - **WHEN** se envía `set_channel` con un canal
 - **THEN** el stream de ese canal queda disponible en `/stream`, servido por ffmpeg (probea el formato y transcodifica si hace falta)
 
+#### Scenario: Audio y vídeo sincronizados
+- **WHEN** el proxy remuxea un canal con GOP
+- **THEN** entrega el primer GOP completo y el audio queda alineado con el vídeo (el remux no usa `-fflags nobuffer`)
+
 #### Scenario: Zapping
 - **WHEN** se envían `next`/`prev`
 - **THEN** se selecciona el canal siguiente/anterior dentro del grupo y el stream cambia

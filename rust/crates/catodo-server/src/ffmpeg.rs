@@ -218,12 +218,16 @@ pub(crate) fn ffmpeg_args(
     codecs: &SourceCodecs,
     encoder: &str,
 ) -> Vec<String> {
+    // No agregar `-fflags nobuffer` acá: en contenedores con GOP (MKV, MP4,
+    // TS) descarta todos los frames del primer GOP y deja sólo el keyframe,
+    // mientras el audio sigue completo. El `<video>` congela la imagen ~GOP
+    // segundos y el audio se adelanta (desfase A/V reportado, ~2 s con GOP de
+    // 2 s). Tampoco adelanta el arranque: el primer fragmento igual espera al
+    // siguiente keyframe.
     let mut args = vec![
         "-hide_banner".to_string(),
         "-loglevel".to_string(),
         "error".to_string(),
-        "-fflags".to_string(),
-        "nobuffer".to_string(),
     ];
     if let Some(block) = headers {
         args.push("-headers".to_string());
@@ -308,6 +312,23 @@ mod tests {
         assert!(!copy.contains(&"libx264".to_string()));
         assert!(copy.contains(&"frag_keyframe+empty_moov+default_base_moof".to_string()));
         assert_eq!(copy.last().unwrap(), "pipe:1");
+    }
+
+    #[test]
+    fn remux_keeps_every_first_gop_frame() {
+        // `nobuffer` descarta el primer GOP y desfasa el audio respecto del
+        // vídeo; el remux debe leer el input con buffering normal.
+        let args = ffmpeg_args(
+            "https://s/a.mkv",
+            &None,
+            &SourceCodecs::default(),
+            "libx264",
+        );
+        assert!(!args.iter().any(|arg| arg == "nobuffer"), "{args:?}");
+        assert!(
+            !args.windows(2).any(|pair| pair == ["-fflags", "nobuffer"]),
+            "{args:?}"
+        );
     }
 
     #[test]
