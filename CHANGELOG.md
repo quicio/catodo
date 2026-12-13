@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.27.0](https://github.com/quicio/catodo/compare/v0.26.4...v0.27.0) (2026-12-13)
+
+
+### Features
+
+* **drm:** firmar VMP de producción en macOS con EVS ([0ecaaae](https://github.com/quicio/catodo/commit/0ecaaae1dcce510407b10689e35463e9131450b2))
+
+
+### Bug Fixes
+
+* **packaging:** normalizar nombres de rpm/pkg con prerelease ([8ff8af1](https://github.com/quicio/catodo/commit/8ff8af1ff047d9c80b68c1c0c6c65db4a782b73b))
+
 ## [0.26.4](https://github.com/quicio/catodo/compare/v0.26.3...v0.26.4) (2026-12-09)
 
 
