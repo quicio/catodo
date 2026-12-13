@@ -46,5 +46,5 @@
 ## 7. Cierre
 
 - [x] 7.1 Correr `./scripts/check.sh` completo y `./scripts/check-version.sh` si se tocó versión; documentar cualquier falla preexistente.
-- [ ] 7.2 Commit atómico en imperativo con Conventional Commits (`feat(drm): ...` o `build(release): ...`), separando el fix de CDM del signing si conviene.
+- [x] 7.2 Commit atómico en imperativo con Conventional Commits (`feat(drm): ...` o `build(release): ...`), separando el fix de CDM del signing si conviene.
 - [ ] 7.3 Archivar el change y sincronizar el delta de `kiosk-drm-engine` cuando la validación esté registrada.
