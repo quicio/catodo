@@ -892,12 +892,20 @@ publica recién cuando todos los assets están subidos. El detalle está en
 
 El job macOS firma VMP de producción con EVS y **falla cerrado** si no puede. En
 GitHub Actions necesita los secretos `EVS_ACCOUNT_NAME` y `EVS_PASSWD` (cuenta
-gratuita con registro en el wiki de castLabs). Los tokens EVS vencen
-mensualmente: para rotar, cambiá la contraseña de la cuenta, corré
-`python3 -m castlabs_evs.account reauth` y actualizá ambos secretos. Rollback:
-quitá los secretos o `EVS_REQUIRED=1` del job (el `.app` vuelve a VMP de
-desarrollo, documentado como limitación). Para firmar un build local:
-`EVS_SIGN=1 bash build.sh`.
+gratuita con registro en el wiki de castLabs). Alta local de la cuenta:
+
+```bash
+python3 -m venv ~/.cache/catodo-evs-venv
+~/.cache/catodo-evs-venv/bin/python -m pip install --upgrade castlabs-evs
+~/.cache/catodo-evs-venv/bin/python -m castlabs_evs.account signup
+# pide email, nombre, organización, account name, contraseña y código de confirmación
+```
+
+Los tokens EVS vencen mensualmente: para rotar, cambiá la contraseña de la
+cuenta, corré `~/.cache/catodo-evs-venv/bin/python -m castlabs_evs.account
+reauth` y actualizá ambos secretos. Rollback: quitá los secretos o
+`EVS_REQUIRED=1` del job (el `.app` vuelve a VMP de desarrollo, documentado como
+limitación). Para firmar un build local: `EVS_SIGN=1 bash build.sh`.
 
 ## Capturas
 
