@@ -61,15 +61,28 @@ if [ -e "$STAGE/opt/Catodo/chrome-sandbox" ]; then
 fi
 
 mkdir -p "$ROOT/release"
+# nfpm normaliza la versión en el nombre del archivo cuando hay prerelease
+# (0.26.5-rc.1 → 0.26.5~rc.1). Se empaqueta en un directorio temporal y se
+# renombra al nombre canónico que espera el publish.
+OUT="$(mktemp -d "${TMPDIR:-/tmp}/catodo-nfpm.XXXXXX")"
+trap 'rm -rf "$OUT"' EXIT
 say "nfpm: rpm"
-VERSION="$VERSION" nfpm package -f "$CONFIG" -p rpm -t "$ROOT/release/" >/dev/null
+VERSION="$VERSION" nfpm package -f "$CONFIG" -p rpm -t "$OUT/" >/dev/null
 say "nfpm: pkg.tar.zst"
-VERSION="$VERSION" nfpm package -f "$CONFIG" -p archlinux -t "$ROOT/release/" >/dev/null
+VERSION="$VERSION" nfpm package -f "$CONFIG" -p archlinux -t "$OUT/" >/dev/null
 
-rm -rf "$STAGE"
+RPM_SRC="$(find "$OUT" -maxdepth 1 -name '*.rpm' -type f | head -n 1)"
+PKG_SRC="$(find "$OUT" -maxdepth 1 -name '*.pkg.tar.zst' -type f | head -n 1)"
+[ -n "$RPM_SRC" ] || die "nfpm no generó ningún .rpm"
+[ -n "$PKG_SRC" ] || die "nfpm no generó ningún .pkg.tar.zst"
 
 RPM="$ROOT/release/catodo-${VERSION}-1.x86_64.rpm"
 PKG="$ROOT/release/catodo-${VERSION}-1-x86_64.pkg.tar.zst"
+mv "$RPM_SRC" "$RPM"
+mv "$PKG_SRC" "$PKG"
+
+rm -rf "$STAGE"
+
 for f in "$RPM" "$PKG"; do
   [ -f "$f" ] || die "no se generó $f"
 done
