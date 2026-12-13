@@ -12,8 +12,8 @@ case "$ARCH" in
 esac
 
 BUNDLE="$ROOT/release/backend-rust"
-if [ ! -x "$BUNDLE/catodo-backend" ]; then
-    echo "==> Backend Rust no encontrado; construyéndolo"
+if [ ! -x "$BUNDLE/catodo-backend" ] || [ "$(cat "$BUNDLE/VERSION" 2>/dev/null)" != "$VERSION" ]; then
+    echo "==> Backend Rust ausente o desactualizado; construyéndolo"
     "$ROOT/scripts/package-rust-backend.sh"
 fi
 
@@ -46,6 +46,12 @@ if [ ! -x "$APP/Contents/Resources/backend/catodo-backend" ]; then
     echo "El backend no quedó embebido en la app" >&2
     exit 1
 fi
+
+# EVS firma VMP antes del code signing. electron-builder no firma (identity
+# null), pero el Electron.app de ECS ya viene firmado por castLabs: esa firma
+# es la del runtime, no una firma nuestra, y EVS opera sobre el paquete ECS.
+echo "==> Firma VMP (EVS)"
+"$ROOT/scripts/sign-vmp-macos.sh" "$APP"
 
 echo "==> Firmando ad-hoc"
 codesign --force --deep --sign - "$APP"

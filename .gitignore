@@ -15,6 +15,10 @@ rust/target/
 catodo.log
 .opencode/goals/state.json.sessions/
 
+# EVS (VMP signing): venv/caché local nunca se versiona
+.evs-venv/
+.evs/
+
 .DS_Store
 *.swp
 .idea/

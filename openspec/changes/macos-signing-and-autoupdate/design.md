@@ -16,7 +16,7 @@
 **Non-Goals:**
 
 - No App Store distribution.
-- No EVS/VMP production signing unless a DRM provider requires it.
+- No custom/3PL signing; el VMP de producción lo cubre `macos-vmp-production-signing` con EVS y debe ejecutarse antes del Developer ID.
 - No change to the app bundle layout.
 
 ## Decisions
@@ -24,6 +24,10 @@
 ### Decision: Sign the app and the sidecar
 
 Sign the Rust sidecar before the outer app, then sign the `.app` with hardened runtime and the required entitlements. **Why:** notarization rejects nested unsigned binaries. **Alternative:** sign only the app, rejected because the sidecar is executable.
+
+### Decision: EVS VMP antes del Developer ID
+
+`macos-vmp-production-signing` firma VMP de producción con EVS. Este change debe mantener el orden **build → EVS `sign-pkg`/`verify-pkg` → Developer ID → notarización/staple**. La notarización no reemplaza VMP y el code signing posterior debe preservar la firma. **Alternative:** firmar primero con Developer ID, rechazado porque EVS exige hacerlo antes del code signing en macOS.
 
 ### Decision: Notarize the zip with `notarytool`
 

@@ -70,6 +70,7 @@ abrir un change (no editar la spec directamente sin pasar por change).
 | [0014](adr/0014-librqbit-torrent-engine.md) | Motor BitTorrent embebido con `librqbit`; MSRV 1.85 | aceptada |
 | [0015](adr/0015-tray-client-tauri.md) | Cliente de bandeja con Tauri 2 (reemplazada) | reemplazada |
 | [0016](adr/0016-tray-electron-y-auto-update.md) | Tray de control en Electron y auto-update de una sola app | aceptada |
+| [0017](adr/0017-vmp-produccion-evs.md) | VMP de producción con EVS en artefactos macOS; Python sólo en el signing de release | aceptada |
 
 ## Flujo
 

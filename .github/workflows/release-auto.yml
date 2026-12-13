@@ -103,5 +103,6 @@ jobs:
     needs: resolve
     if: needs.resolve.outputs.pending == 'true'
     uses: ./.github/workflows/release.yml
+    secrets: inherit
     with:
       tag: ${{ needs.resolve.outputs.tag }}

@@ -203,7 +203,9 @@ alias estable `Catodo-mac-arm64.zip`), Linux (AppImage, deb, rpm,
 `latest-linux.yml` y se autoactualiza con `electron-updater`; `.deb`/`.rpm` van
 por el gestor de paquetes y macOS queda pendiente de firma/notarización.
 `brew install --cask quicio/tap/catodo` se verificó en macOS arm64. Los artefactos incluyen Electron
-ECS con Widevine (ADR-0007). Con `RELEASE_PAT`, release-please crea un Release
+ECS con Widevine (ADR-0007); el `.app` de macOS se firma VMP de producción con
+EVS antes del code signing (ADR-0017), y `release.yml` falla cerrado si faltan
+`EVS_ACCOUNT_NAME`/`EVS_PASSWD`. Con `RELEASE_PAT`, release-please crea un Release
 **draft** + tag y el push del tag dispara `release.yml`; los assets se suben al
 draft y recién ahí se publica (ADR-0013), sin ventanas de release vacío.
 `release-automerge.yml` mergea el PR de release cuando `ci` pasa, así que
@@ -338,8 +340,8 @@ navegador o Electron. Documentar cualquier atajo nuevo acá.
 | plataformas de cores | sólo `apple/osx/arm64` y `linux/x86_64` | agregar al lock con `scripts/update-cores.sh <plataforma>` |
 | Linux release autocontenido | `install.sh` (one-liner, sin deps ni compilar) | validar en una máquina limpia |
 | app macOS sin notarizar | cask incluye caveat de Gatekeeper | notarización pendiente |
-| Widevine empaquetado | ECS 45 con CDM en runtime | falta probar más proveedores con cuenta real |
-| firma VMP | ECS trae VMP de desarrollo | firmar con EVS si un proveedor lo exige |
+| Widevine empaquetado | ECS 45 con CDM en runtime; el release macOS firma VMP de producción con EVS (ADR-0017) | validar Max con cuenta real en el `.app` firmado; si sigue el 400, documentar la limitación |
+| firma VMP | EVS `streaming` en artefactos macOS, antes del code signing; dev/local con VMP de desarrollo; Linux no usa VMP | secretos `EVS_ACCOUNT_NAME`/`EVS_PASSWD` y rotación mensual; no romper el orden EVS → codesign |
 
 ## Qué NO hacer
 

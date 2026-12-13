@@ -1183,30 +1183,47 @@ app.on("before-quit", (event) => {
 });
 
 // Sin esto, ECS nunca instala el CDM y `com.widevine.alpha` no existe.
-// El primer arranque baja el CDM (puede tardar), así que se lanza en paralelo y
-// la ventana espera como máximo 3 s: mostrar el kiosko importa más que bloquear
-// con pantalla negra hasta que termine la descarga.
-const widevineReady = (async () => {
-  if (!components || typeof components.whenReady !== "function") return null;
+// Debe llamarse recién con la app lista: antes de `app.whenReady()` la
+// components API resuelve `[]` y no instala ni actualiza el CDM.
+// El primer arranque baja el CDM (puede tardar), así que la ventana espera como
+// máximo 3 s: mostrar el kiosko importa más que bloquear con pantalla negra.
+function startWidevine() {
+  if (!components || typeof components.whenReady !== "function") {
+    return Promise.resolve(null);
+  }
   try {
-    const status = await components.whenReady();
-    fs.appendFileSync(
-      "/tmp/catodo-dev.log",
-      "\n[WIDEVINE] components ready: " + JSON.stringify(status) + "\n",
-    );
-    return status;
+    // En ECS v46+ `start` es lo que dispara la instalación; en v45 no existe y
+    // `whenReady` sigue siendo el punto de entrada.
+    if (typeof components.start === "function") {
+      components.start();
+    }
   } catch (err) {
     fs.appendFileSync(
       "/tmp/catodo-dev.log",
-      "\n[WIDEVINE] components failed: " + (err && err.stack || err) + "\n",
+      "\n[WIDEVINE] components start failed: " + (err && err.stack || err) + "\n",
     );
-    return null;
   }
-})();
+  return components
+    .whenReady()
+    .then((status) => {
+      fs.appendFileSync(
+        "/tmp/catodo-dev.log",
+        "\n[WIDEVINE] components ready: " + JSON.stringify(status) + "\n",
+      );
+      return status;
+    })
+    .catch((err) => {
+      fs.appendFileSync(
+        "/tmp/catodo-dev.log",
+        "\n[WIDEVINE] components failed: " + (err && err.stack || err) + "\n",
+      );
+      return null;
+    });
+}
 
 app.whenReady().then(async () => {
   await Promise.race([
-    widevineReady,
+    startWidevine(),
     new Promise((resolve) => setTimeout(resolve, 3000)),
   ]);
   // En macOS el icono del Dock se toma del bundle al empaquetar; en dev

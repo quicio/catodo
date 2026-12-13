@@ -97,6 +97,7 @@
       "target": [
         "zip"
       ],
+      "identity": null,
       "icon": "../catodo.png",
       "category": "public.app-category.entertainment",
       "extendInfo": {

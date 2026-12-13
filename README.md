@@ -196,12 +196,12 @@ bash install-local.sh          # compila backend + frontend (sin sudo)
 bash build.sh    # produce release/Catodo-*.zip con Catodo.app + backend embebido
 ```
 
-El `.app` resultante incluye el build de castLabs (ECS) con Widevine, igual que el AppImage. El build lo firma ad-hoc; sin notarización, la primera apertura todavía puede mostrar el warning de Gatekeeper.
+El `.app` resultante incluye el build de castLabs (ECS) con Widevine, igual que el AppImage. En macOS el release firma VMP de producción con [EVS](https://github.com/castlabs/electron-releases/wiki/EVS) antes del code signing ad-hoc (ver [ADR-0017](docs/adr/0017-vmp-produccion-evs.md)); en local, sin credenciales EVS, el `.app` queda con VMP de desarrollo y avisa. Sin notarización, la primera apertura todavía puede mostrar el warning de Gatekeeper.
 
 ### Limitaciones conocidas
 
 - **Spotify requiere Spotify.app instalado.** Ch1 funciona vía AppleScript contra `application "Spotify"`. Si no tenés Spotify desktop instalado, Ch1 se omite del registry sin error (mismo gating que el resto del OS). **Permisos TCC**: la primera vez que abras Spotify desde el kiosk o el remote, macOS pide permiso de **Automation** a Spotify para el shell que corre el backend (Terminal/iTerm/Ghostty/etc). Sin ese permiso, AppleScript falla silencioso — el kiosk sigue pero Spotify no responde. Aprobá desde **System Settings → Privacy & Security → Automation** → permitir el proceso del backend.
-- **Widevine empaquetado, VMP de desarrollo.** El CDM se instala en runtime, pero la firma VMP que trae ECS es la de desarrollo: si un proveedor exige VMP de producción (o licencias persistentes) hace falta firmar con [EVS](https://github.com/castlabs/electron-releases/wiki/EVS). Movistar/HBO Max en modalidad streaming usan licencias temporales y funcionan con la firma de desarrollo.
+- **Widevine empaquetado, VMP de producción sólo en el release macOS.** El CDM se instala en runtime. El release macOS se firma con EVS (VMP `streaming`) antes del code signing; los builds locales/dev conservan el VMP de desarrollo. Los proveedores que exigen VMP (HBO Max) pueden rechazar la firma de desarrollo; la validación está en curso y no se garantiza la reproducción. Linux no usa VMP (su CDM no lo implementa).
 - **Autostart no automático en builds desde fuente.** La instalación por Homebrew usa la app única; para builds desde fuente, agregá `./run-prod.sh` a Login Items o usá Automator.
 - **Notarización Apple ausente.** El build firma ad-hoc; si Gatekeeper bloquea la primera apertura, usá click derecho → Abrir o `xattr -dr com.apple.quarantine /Applications/Catodo.app`.
 
@@ -273,7 +273,9 @@ que funciona clonando el proyecto en cualquier directorio (no depende de
 **Widevine:** los canales DRM (Movistar TV, Max, Netflix, Disney+, etc.) necesitan Widevine. Cátodo
 empaqueta Electron for Content Security (castLabs), que instala el CDM en
 runtime; no hay que instalar nada aparte, ni en dev ni en los artefactos
-publicados.
+publicados. En macOS el release agrega la firma VMP de producción con EVS; los
+proveedores que la exigen (HBO Max) pueden rechazar el VMP de desarrollo de
+dev/builds locales.
 
 ## Hotkeys (inside the Cátodo window)
 
@@ -888,6 +890,15 @@ los artefactos de macOS y Linux. release-please crea el release como draft y se
 publica recién cuando todos los assets están subidos. El detalle está en
 [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
+El job macOS firma VMP de producción con EVS y **falla cerrado** si no puede. En
+GitHub Actions necesita los secretos `EVS_ACCOUNT_NAME` y `EVS_PASSWD` (cuenta
+gratuita con registro en el wiki de castLabs). Los tokens EVS vencen
+mensualmente: para rotar, cambiá la contraseña de la cuenta, corré
+`python3 -m castlabs_evs.account reauth` y actualizá ambos secretos. Rollback:
+quitá los secretos o `EVS_REQUIRED=1` del job (el `.app` vuelve a VMP de
+desarrollo, documentado como limitación). Para firmar un build local:
+`EVS_SIGN=1 bash build.sh`.
+
 ## Capturas
 
 La landing con los mockups del Home, Arcade, remote y canales de emisión está en
@@ -900,7 +911,9 @@ sitio vive en [`site/`](site/).
   requiere clic derecho → Abrir o quitar la cuarentena.
 - **DRM**: los proveedores con Widevine (Movistar, Max, Netflix, Disney+, etc.)
   dependen del runtime ECS y de lo que permita cada cuenta; no hay garantía de
-  reproducción.
+  reproducción. En macOS el release lleva VMP de producción (EVS); dev y builds
+  locales usan VMP de desarrollo, que HBO Max rechaza. La validación de Max en el
+  artefacto firmado está pendiente.
 - **Audio Dolby en Linux**: Electron no incluye decodificador E-AC3/AC-3. Los
   webviews reportan Dolby como no soportado para que el sitio elija AAC; sin
   eso Disney+ fallaba con código 83 al seleccionar E-AC3. Si un proveedor sólo

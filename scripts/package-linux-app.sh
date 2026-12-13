@@ -12,8 +12,8 @@ case "$ARCH" in
 esac
 
 BUNDLE="$ROOT/release/backend-rust"
-if [ ! -x "$BUNDLE/catodo-backend" ]; then
-    echo "==> Backend Rust no encontrado; construyéndolo"
+if [ ! -x "$BUNDLE/catodo-backend" ] || [ "$(cat "$BUNDLE/VERSION" 2>/dev/null)" != "$VERSION" ]; then
+    echo "==> Backend Rust ausente o desactualizado; construyéndolo"
     "$ROOT/scripts/package-rust-backend.sh"
 fi
 

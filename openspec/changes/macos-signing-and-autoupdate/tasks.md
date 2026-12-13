@@ -6,6 +6,7 @@
 - [ ] 1.2 Add the required entitlements and verify DRM/audio/network still work in the signed app.
 - [ ] 1.3 Submit with `notarytool --wait`, staple the ticket and verify `stapler validate` and `spctl --assess`.
 - [ ] 1.4 Build the distributable zip only after stapling; verify Gatekeeper opens it on a clean Mac without `xattr`.
+- [ ] 1.5 Mantener el orden EVS (`macos-vmp-production-signing`) → Developer ID → notarización; verificar que el staple/codesign posterior no invalida la firma VMP.
 
 ## 2. Release metadata
 

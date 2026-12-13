@@ -84,6 +84,22 @@ jobs:
           node-version: "20"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check EVS credentials
+        env:
+          EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
+          EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [ -n "$EVS_ACCOUNT_NAME" ] || missing+=("EVS_ACCOUNT_NAME")
+          [ -n "$EVS_PASSWD" ] || missing+=("EVS_PASSWD")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "Faltan secretos EVS para firmar VMP: ${missing[*]}" >&2
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -96,6 +112,11 @@ jobs:
       - name: Build Rust backend
         run: ./scripts/package-rust-backend.sh
       - name: Build macOS app
+        env:
+          EVS_REQUIRED: "1"
+          EVS_NO_ASK: "1"
+          EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
+          EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
         run: ./scripts/package-macos-app.sh
       - uses: actions/upload-artifact@v4
         with:
