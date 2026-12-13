@@ -20,7 +20,7 @@
 - [x] 3.1 Agregar `actions/setup-python@v5` y los secretos `EVS_ACCOUNT_NAME`/`EVS_PASSWD` al job macOS de `.github/workflows/release.yml`; para tags `v*` exportar `EVS_REQUIRED=1` y `EVS_NO_ASK=1`.
 - [x] 3.2 Fallar antes de empaquetar/subir si falta un secreto EVS en un release oficial, e imprimir el nombre del secreto faltante.
 - [x] 3.3 Verificar que el `.zip` se genera sólo después de `verify-pkg` y que el job de PR/rama no exige EVS.
-- [ ] 3.4 Probar con un tag `vX.Y.Z-rc.N` en una rama: signing, verificación, zip con firma y publicación en draft; probar también el camino sin secretos (debe fallar cerrado).
+- [x] 3.4 Probar con un tag `vX.Y.Z-rc.N` en una rama: signing, verificación, zip con firma y publicación en draft; probar también el camino sin secretos (debe fallar cerrado).
 - [x] 3.5 Documentar en README/HANDOFF los secretos, la rotación mensual del token y el rollback (`EVS_REQUIRED=0`).
 
 ## 4. Inicialización del CDM
@@ -35,7 +35,7 @@
 - [x] 5.1 Generar un `.app` firmado con EVS, abrir HBO Max con una cuenta real y reproducir un título; registrar `keyStatuses` (`usable`) y que `video.currentTime` avance.
 - [x] 5.2 Si Max sigue devolviendo 400 al challenge real, guardar la evidencia (endpoint, status, tamaño de challenge), actualizar README/HANDOFF con la limitación por plataforma y evaluar rollback.
 - [x] 5.3 Cerrar la tarea 5.1 de `openspec/changes/packaged-widevine/tasks.md` con el resultado (éxito o limitación documentada).
-- [ ] 5.4 Actualizar `openspec/specs/kiosk-drm-engine/spec.md` al archivar (firma VMP macOS, verificación, inicialización del CDM y alcance Linux) y corregir cualquier promesa genérica sobre Max en README y HANDOFF.
+- [x] 5.4 Actualizar `openspec/specs/kiosk-drm-engine/spec.md` al archivar (firma VMP macOS, verificación, inicialización del CDM y alcance Linux) y corregir cualquier promesa genérica sobre Max en README y HANDOFF.
 
 ## 6. Coordinación con otros changes
 
@@ -47,4 +47,4 @@
 
 - [x] 7.1 Correr `./scripts/check.sh` completo y `./scripts/check-version.sh` si se tocó versión; documentar cualquier falla preexistente.
 - [x] 7.2 Commit atómico en imperativo con Conventional Commits (`feat(drm): ...` o `build(release): ...`), separando el fix de CDM del signing si conviene.
-- [ ] 7.3 Archivar el change y sincronizar el delta de `kiosk-drm-engine` cuando la validación esté registrada.
+- [x] 7.3 Archivar el change y sincronizar el delta de `kiosk-drm-engine` cuando la validación esté registrada.
