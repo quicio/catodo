@@ -32,9 +32,9 @@
 
 ## 5. Validación de Max
 
-- [ ] 5.1 Generar un `.app` firmado con EVS, abrir HBO Max con una cuenta real y reproducir un título; registrar `keyStatuses` (`usable`) y que `video.currentTime` avance.
-- [ ] 5.2 Si Max sigue devolviendo 400 al challenge real, guardar la evidencia (endpoint, status, tamaño de challenge), actualizar README/HANDOFF con la limitación por plataforma y evaluar rollback.
-- [ ] 5.3 Cerrar la tarea 5.1 de `openspec/changes/packaged-widevine/tasks.md` con el resultado (éxito o limitación documentada).
+- [x] 5.1 Generar un `.app` firmado con EVS, abrir HBO Max con una cuenta real y reproducir un título; registrar `keyStatuses` (`usable`) y que `video.currentTime` avance.
+- [x] 5.2 Si Max sigue devolviendo 400 al challenge real, guardar la evidencia (endpoint, status, tamaño de challenge), actualizar README/HANDOFF con la limitación por plataforma y evaluar rollback.
+- [x] 5.3 Cerrar la tarea 5.1 de `openspec/changes/packaged-widevine/tasks.md` con el resultado (éxito o limitación documentada).
 - [ ] 5.4 Actualizar `openspec/specs/kiosk-drm-engine/spec.md` al archivar (firma VMP macOS, verificación, inicialización del CDM y alcance Linux) y corregir cualquier promesa genérica sobre Max en README y HANDOFF.
 
 ## 6. Coordinación con otros changes

@@ -25,6 +25,6 @@
 
 ## 5. Validación pendiente
 
-- [ ] 5.1 Reproducir un canal DRM real (Movistar TV o HBO Max) con cuenta en la app empaquetada y registrar el resultado.
+- [x] 5.1 Reproducir un canal DRM real con cuenta en la app empaquetada y registrar el resultado: HBO Max reproduce en `Catodo.app` 0.26.4 firmado con EVS `streaming` (2026-12-13), `keyStatuses` usable y video avanzando; dev/local con VMP de desarrollo sigue en 400.
 - [ ] 5.2 Probar el AppImage de Linux con Widevine en una máquina limpia (VMP no existe en Linux; L3 software).
-- [ ] 5.3 Evaluar EVS (VMP de producción) si algún proveedor rechaza la firma de desarrollo.
+- [x] 5.3 Evaluar EVS (VMP de producción): implementado en `macos-vmp-production-signing` (ADR-0017); el `.app` firmado reproduce Max.

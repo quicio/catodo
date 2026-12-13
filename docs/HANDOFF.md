@@ -161,8 +161,11 @@ archivaron el 2026-12-07 con sus specs sincronizadas.
   subtítulos embebidos de torrents remuxeado reciben el `start` del player y
   ffmpeg los extrae con `-ss`, por lo que los cues quedan alineados al seek. Validado con la playlist pública `iptv-org` (11.608
   canales, 191 grupos) y con Widevine `com.widevine.alpha` disponible en el
-  AppImage 0.24.1. Siguen bloqueadas las validaciones que dependen de macOS
-  firmado, cuenta DRM, VM Linux limpia y playlist real de un proveedor.
+  AppImage 0.24.1. Quedan bloqueadas las validaciones que dependen de VM Linux
+  limpia y playlist real de un proveedor. La cuenta DRM se validó el 2026-12-13
+  con EVS: `Catodo.app` 0.26.4 firmado `streaming` reproduce HBO Max con
+  `keyStatuses` usable y el video avanzando; dev y builds locales con VMP de
+  desarrollo siguen recibiendo `HTTP 400` en el challenge de licencia.
 
 Validación limpia 2026-12-07: se levantó una VM Debian 12
 (`6.1.0-57-cloud-amd64`) con QEMU/TCG en un user namespace (sin sudo en el
@@ -340,8 +343,8 @@ navegador o Electron. Documentar cualquier atajo nuevo acá.
 | plataformas de cores | sólo `apple/osx/arm64` y `linux/x86_64` | agregar al lock con `scripts/update-cores.sh <plataforma>` |
 | Linux release autocontenido | `install.sh` (one-liner, sin deps ni compilar) | validar en una máquina limpia |
 | app macOS sin notarizar | cask incluye caveat de Gatekeeper | notarización pendiente |
-| Widevine empaquetado | ECS 45 con CDM en runtime; el release macOS firma VMP de producción con EVS (ADR-0017) | validar Max con cuenta real en el `.app` firmado; si sigue el 400, documentar la limitación |
-| firma VMP | EVS `streaming` en artefactos macOS, antes del code signing; dev/local con VMP de desarrollo; Linux no usa VMP | secretos `EVS_ACCOUNT_NAME`/`EVS_PASSWD` y rotación mensual; no romper el orden EVS → codesign |
+| Widevine empaquetado | ECS 45 con CDM en runtime; el release macOS firma VMP de producción con EVS (ADR-0017) | validado 2026-12-13: HBO Max reproduce en el `.app` firmado (`keyStatuses` usable, video avanza); dev/local con VMP de desarrollo sigue rechazado |
+| firma VMP | EVS `streaming` en artefactos macOS, antes del code signing; dev/local con VMP de desarrollo; Linux no usa VMP | secretos `EVS_ACCOUNT_NAME`/`EVS_PASSWD` configurados; rotación mensual; no romper el orden EVS → codesign |
 
 ## Qué NO hacer
 

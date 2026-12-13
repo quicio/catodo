@@ -201,7 +201,7 @@ El `.app` resultante incluye el build de castLabs (ECS) con Widevine, igual que 
 ### Limitaciones conocidas
 
 - **Spotify requiere Spotify.app instalado.** Ch1 funciona vía AppleScript contra `application "Spotify"`. Si no tenés Spotify desktop instalado, Ch1 se omite del registry sin error (mismo gating que el resto del OS). **Permisos TCC**: la primera vez que abras Spotify desde el kiosk o el remote, macOS pide permiso de **Automation** a Spotify para el shell que corre el backend (Terminal/iTerm/Ghostty/etc). Sin ese permiso, AppleScript falla silencioso — el kiosk sigue pero Spotify no responde. Aprobá desde **System Settings → Privacy & Security → Automation** → permitir el proceso del backend.
-- **Widevine empaquetado, VMP de producción sólo en el release macOS.** El CDM se instala en runtime. El release macOS se firma con EVS (VMP `streaming`) antes del code signing; los builds locales/dev conservan el VMP de desarrollo. Los proveedores que exigen VMP (HBO Max) pueden rechazar la firma de desarrollo; la validación está en curso y no se garantiza la reproducción. Linux no usa VMP (su CDM no lo implementa).
+- **Widevine empaquetado, VMP de producción sólo en el release macOS.** El CDM se instala en runtime. El release macOS se firma con EVS (VMP `streaming`) antes del code signing y reproducir HBO Max está validado (2026-12-13); los builds locales/dev conservan el VMP de desarrollo y Max los rechaza. Linux no usa VMP (su CDM no lo implementa).
 - **Autostart no automático en builds desde fuente.** La instalación por Homebrew usa la app única; para builds desde fuente, agregá `./run-prod.sh` a Login Items o usá Automator.
 - **Notarización Apple ausente.** El build firma ad-hoc; si Gatekeeper bloquea la primera apertura, usá click derecho → Abrir o `xattr -dr com.apple.quarantine /Applications/Catodo.app`.
 
@@ -919,9 +919,9 @@ sitio vive en [`site/`](site/).
   requiere clic derecho → Abrir o quitar la cuarentena.
 - **DRM**: los proveedores con Widevine (Movistar, Max, Netflix, Disney+, etc.)
   dependen del runtime ECS y de lo que permita cada cuenta; no hay garantía de
-  reproducción. En macOS el release lleva VMP de producción (EVS); dev y builds
-  locales usan VMP de desarrollo, que HBO Max rechaza. La validación de Max en el
-  artefacto firmado está pendiente.
+  reproducción. En macOS el release lleva VMP de producción (EVS) y HBO Max
+  reproduce en ese artefacto (validado 2026-12-13); dev y builds locales usan
+  VMP de desarrollo, que Max rechaza.
 - **Audio Dolby en Linux**: Electron no incluye decodificador E-AC3/AC-3. Los
   webviews reportan Dolby como no soportado para que el sitio elija AAC; sin
   eso Disney+ fallaba con código 83 al seleccionar E-AC3. Si un proveedor sólo
