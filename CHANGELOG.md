@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.1](https://github.com/quicio/catodo/compare/v0.27.0...v0.27.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **ffmpeg:** no descartar el primer GOP en el remux ([ea1af13](https://github.com/quicio/catodo/commit/ea1af1323947814353d0e9b94c0193163587dc2c))
+
 ## [0.27.0](https://github.com/quicio/catodo/compare/v0.26.4...v0.27.0) (2026-12-13)
 
 
