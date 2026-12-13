@@ -1524,7 +1524,9 @@ mod tests {
             let channel = channel.clone();
             async move { channel.current_stream().await }
         });
-        for _ in 0..200 {
+        // Bajo la suite completa (100 tests en paralelo) el arranque del shell
+        // puede tardar más de 2 s; damos margen para no fallar por contención.
+        for _ in 0..1000 {
             if started.exists() {
                 break;
             }
